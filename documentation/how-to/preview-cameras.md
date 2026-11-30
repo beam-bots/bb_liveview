@@ -164,14 +164,23 @@ say — publishes what it finds beneath the camera's topic. If its payload
 implements `bb_camera`'s `BB.Camera.Annotation` protocol, the dashboard draws
 it over the camera's preview, with no configuration and no knowledge of the
 payload. Each publishing path is one layer, named after the estimator, with a
-toggle under the video to hide or show it. Hiding is done in your browser
-only.
+toggle under the video to hide or show it while the layer is up. Hiding is
+done in your browser only, and is remembered until you close the page: a
+layer that clears and comes back, or a camera you pause and resume, keeps
+your choice.
 
 Each message replaces its layer whole, an empty one clears it, and a layer
 disappears by itself once its lifetime has passed since the frame was
 captured. The overlay is not synchronised to the video frame by frame: it
 shows the latest result, which can be a frame or two ahead of or behind the
 picture.
+
+A layer's lifetime is counted from the capture time in the message's
+envelope, which is read from the clock of the node that stamped it. Another
+node's clock can't be compared with the dashboard's, so a message stamped by
+any node but the dashboard's own isn't drawn - the same rule `bb`'s
+estimators follow. Annotations appear on a dashboard served from the node
+the estimator runs on.
 
 ## Try it without a camera
 

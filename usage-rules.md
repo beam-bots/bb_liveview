@@ -143,9 +143,12 @@ that also implements `BB.Camera` — and previews it over WebRTC with
    published beneath a watched camera's path whose payload implements
    `BB.Camera.Annotation` becomes a layer, one per publishing path, with its
    own show/hide toggle. Each message replaces its layer, and a layer clears
-   when its lifetime has passed since the frame was captured. Nothing needs
-   configuring here: to get an overlay, implement the protocol for the
-   payload, in the package that defines it.
+   when its lifetime has passed since the frame was captured; its toggle goes
+   with it, and comes back in the state the viewer left it. A message stamped
+   by a node other than the dashboard's is dropped, because its capture time
+   is on that node's clock. Nothing needs configuring here: to get an
+   overlay, implement the protocol for the payload, in the package that
+   defines it.
 
 ## Anti-patterns
 

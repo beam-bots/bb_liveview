@@ -48,7 +48,8 @@ Seven LiveComponents, each handling a specific concern:
 - `hooks/camera_player.js` - camera previews: `bb_camera_webrtc`'s player plus session tagging, ICE servers, latency and frame-rate display
 - `camera/playback.js` - the camera player's browser-free helpers
 - `camera/annotations.js` - the annotation overlay's browser-free helpers:
-  layer state, expiry, and primitives to SVG shapes
+  layer state, the expiry timer, primitives to SVG shapes, and the layer
+  toggles
 - `visualisation/` - Three.js scene builder and robot model
 
 ### Cameras (`lib/bb/live_view/camera.ex`)
@@ -57,9 +58,12 @@ Seven LiveComponents, each handling a specific concern:
 consumes (`available?/0`, `discover/1`, `webrtc_available?/0`, `watch/3`,
 `signal/2`, `unwatch/1`, `stream_message?/1`, `stream_event/2`,
 `annotation/1`), the functions built on it, and the seam
-(`config :bb_liveview, :camera`) that decides who implements it. `BB.LiveView.Camera.BBCamera` reaches the real
-`bb_camera` and `bb_camera_webrtc` through `Module.concat/1` behind
-`Code.ensure_loaded?/1`, which is what keeps both packages optional.
+(`config :bb_liveview, :camera`) that decides who implements it.
+`BB.LiveView.Camera.BBCamera` reaches the real `bb_camera` and
+`bb_camera_webrtc` through `Module.concat/1` behind `Code.ensure_loaded?/1`,
+which is what keeps both packages optional. `bb_camera` is required at
+`~> 0.3` when present, the first release with `BB.Camera.Annotation`, so
+`available?/0` is the only check annotations need.
 
 Previews play over WebRTC. Frames never touch PubSub or the LiveView socket;
 the socket carries only signalling. The dashboard's LiveView process calls
@@ -80,16 +84,25 @@ See `documentation/how-to/preview-cameras.md`.
 
 Annotations ride on the `[:sensor]` subscription the dashboard already has —
 a second subscription per camera topic would deliver every message twice.
-`DashboardLive` forwards sensor messages to the Cameras component, which
-takes those published strictly beneath a watched camera's topic whose payload
-`Camera.annotation/1` describes (via `BB.Camera.Annotation.impl_for/1`), and
-pushes each as `annotation-<video id>`: one layer per path, replaced whole,
-with `ttl` computed on the server from the envelope's `monotonic_time`
-because the browser can't read the BEAM's clock. The hook draws layers into
-an SVG overlay (`<video id>-overlay`, `phx-update="ignore"`) whose
-`preserveAspectRatio` follows the video's `object-fit`. Layer toggles are
-server-rendered buttons whose `aria-pressed` is flipped by `JS` commands, so
-hiding never reaches the server.
+Every sensor message passes through `DashboardLive`, so the filter there is
+kept cheap: the Cameras component sends the dashboard
+`{:watched_camera_topics, topics}` whenever the set of watched cameras
+changes, and only messages published strictly beneath one of those topics
+are forwarded. The component drops a message whose envelope `node` isn't
+this node — its `monotonic_time` is from another clock, as `bb`'s estimator
+server also refuses — and takes those whose payload `Camera.annotation/1`
+describes (via `BB.Camera.Annotation.impl_for/1`). It pushes each as
+`annotation-<video id>`: one layer per path, replaced whole, with a `label`
+(the path's last element) and a `ttl` computed on the server from the
+envelope's `monotonic_time`, because the browser can't read the BEAM's
+clock. The hook draws layers into an SVG overlay (`<video id>-overlay`,
+`phx-update="ignore"`) whose `preserveAspectRatio` follows the video's
+`object-fit`, and the layer toggles into `<video id>-layers`, also ignored by
+the server, from the same layer state — so a toggle goes when its layer is
+cleared or expires. Which layers the viewer hid is kept in the bundle by
+layer path for as long as the page is open, so a layer that comes back, or a
+camera watched again in a new session, keeps the viewer's choice. Hiding
+never reaches the server.
 
 `BB.LiveView.SyntheticCamera` (in `test/support`) implements the same seam
 with no camera and no WebRTC: it reports each watch to the test, and the test
@@ -110,6 +123,9 @@ mix check --no-retry
 # Run tests
 mix test
 mix test path/to/test.exs:42
+
+# Run the JavaScript tests
+cd assets && npm test
 
 # Build assets
 cd assets && npm run build && npm run build:css
@@ -207,6 +223,19 @@ Test support files in `test/support/`:
 - `test_endpoint.ex` - Test Phoenix endpoint
 - `test_router.ex` - Test router with dashboard mounted
 
+### JavaScript tests
+
+The browser-free helpers under `assets/js/` are unit tested with Node's
+built-in runner: `npm test` in `assets/` runs `node --test` over
+`assets/test/**/*.test.js`, which mirrors `assets/js/` and is outside
+anything esbuild bundles. There are no test dependencies — `node:test` and
+`node:assert` only — and no DOM: a helper that would touch one is split into
+a pure function that describes the result, tested here, and a DOM write in
+the hook. Timers are driven with `mock.timers` and an injected clock, never
+real time. `mix check` runs them as `npm_test`, and CI runs them in the
+shared workflow's `npm test` job. Node comes from `nodejs` in
+`.tool-versions`.
+
 ## Dev Server
 
 The `dev/` directory contains a standalone development server:
@@ -259,6 +288,7 @@ Key dependencies:
 | Camera player hook | `assets/js/hooks/camera_player.js` |
 | Synthetic camera | `test/support/synthetic_camera.ex` |
 | JS hooks | `assets/js/hooks/*.js` |
+| JS tests | `assets/test/**/*.test.js` |
 | Three.js code | `assets/js/visualisation/*.js` |
 | CSS | `assets/css/dashboard.css` |
 | Built assets | `priv/static/` |

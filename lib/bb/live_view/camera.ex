@@ -245,6 +245,10 @@ defmodule BB.LiveView.Camera do
   its clock with the BEAM's, so this is what it is told, and it counts down
   from when it hears.
 
+  Both times must come from this node's clock. A message stamped by another
+  node carries that node's `monotonic_time`, so it has no time to live here,
+  and the Cameras component drops it before asking.
+
       iex> BB.LiveView.Camera.time_to_live(250_000_000, 1_000_000_000, 1_100_000_000)
       150
 

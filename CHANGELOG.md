@@ -11,6 +11,15 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v0.5.1](https://github.com/beam-bots/bb_liveview/compare/v0.5.0...v0.5.1) (2026-11-30)
+
+
+
+
+### Improvements:
+
+* draw estimator results over camera previews (#207) by James Harton
+
 ## [v0.5.0](https://github.com/beam-bots/bb_liveview/compare/v0.4.0...v0.5.0) (2026-11-26)
 ### Breaking Changes:
 

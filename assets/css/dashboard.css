@@ -1425,6 +1425,12 @@
   font-size: 0.75rem;
 }
 
+/* The hook fills this with a toggle per layer, and empties it when the last
+   layer clears or expires. */
+.bb-camera-layers:not(:has(.bb-camera-layer-toggle)) {
+  display: none;
+}
+
 .bb-camera-layers-label {
   color: var(--bb-text-muted);
 }

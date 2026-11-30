@@ -15,7 +15,8 @@
  *   - asks the browser for its smallest jitter buffer; and
  *   - shows the connection state and the frame rate actually played; and
  *   - draws the annotation layers the server pushes over the video, in an
- *     SVG overlay that is scaled the way the picture is.
+ *     SVG overlay that is scaled the way the picture is, with a toggle under
+ *     the video for each layer that is up.
  *
  * A stream that ends is replaced by the server with a new session, which is a
  * new element id: LiveView destroys this hook, closing its connection, and
@@ -25,12 +26,14 @@
 import { createPlayerHook } from "bb_camera_webrtc/assets/player.js";
 
 import {
+  HTML_NS,
   SVG_NS,
   applyLayer,
   expireLayers,
-  hiddenLayers,
-  layerShape,
-  nextExpiry,
+  expiryTimer,
+  overlayShapes,
+  toggleHidden,
+  toggleShapes,
 } from "../camera/annotations.js";
 
 import {
@@ -40,6 +43,11 @@ import {
   lowerLatency,
   tagSignal,
 } from "../camera/playback.js";
+
+// Shared by every preview on the page, and kept across the hooks a re-watch
+// replaces, so a hidden layer stays hidden until the page is closed. Layers
+// are keyed by their full path, which already names the camera.
+let hiddenLayers = new Set();
 
 export const CameraPlayer = {
   mounted() {
@@ -64,7 +72,7 @@ export const CameraPlayer = {
   },
 
   destroyed() {
-    clearTimeout(this.expiry);
+    this.expiry.cancel();
     clearInterval(this.meter);
     if (this.frameCallback != null) this.el.cancelVideoFrameCallback(this.frameCallback);
     this.player.destroyed.call(this);
@@ -98,45 +106,36 @@ export const CameraPlayer = {
 
   startOverlay() {
     this.overlay = document.getElementById(`${this.el.id}-overlay`);
+    this.toggles = document.getElementById(`${this.el.id}-layers`);
     this.layers = new Map();
-    this.hidden = this.readToggles();
+    this.expiry = expiryTimer(() => this.drawOverlay());
 
     this.handleEvent(`annotation-${this.el.id}`, (layer) => {
       this.layers = applyLayer(this.layers, layer, performance.now());
       this.drawOverlay();
     });
 
-    this.overlay?.addEventListener("bb:annotation-toggle", () => {
-      this.hidden = this.readToggles();
+    this.toggles?.addEventListener("click", ({ target }) => {
+      const toggle = target.closest("[data-role=annotation-toggle]");
+      if (toggle == null) return;
+      hiddenLayers = toggleHidden(hiddenLayers, toggle.dataset.layer);
       this.drawOverlay();
     });
-  },
-
-  readToggles() {
-    const camera = CSS.escape(this.el.dataset.camera);
-    return hiddenLayers(document.querySelectorAll(`[data-role=annotation-toggle][data-camera="${camera}"]`));
   },
 
   // Redrawn whole on every change: a layer is replaced whole by each message
   // anyway, and there are only ever a handful of them.
   drawOverlay() {
     this.layers = expireLayers(this.layers, performance.now());
-    if (this.overlay == null) return;
+    this.expiry.schedule(this.layers);
 
     const objectFit = getComputedStyle(this.el).objectFit;
-    const shapes = [...this.layers]
-      .filter(([name]) => !this.hidden.has(name))
-      .map(([name, layer]) => buildShape(layerShape(layer, name, objectFit)));
-
-    this.overlay.replaceChildren(...shapes);
-    this.scheduleExpiry();
-  },
-
-  scheduleExpiry() {
-    clearTimeout(this.expiry);
-    const at = nextExpiry(this.layers);
-    if (at === Infinity) return;
-    this.expiry = setTimeout(() => this.drawOverlay(), Math.max(0, at - performance.now()));
+    this.overlay?.replaceChildren(
+      ...overlayShapes(this.layers, hiddenLayers, objectFit).map((shape) => buildShape(shape, SVG_NS)),
+    );
+    this.toggles?.replaceChildren(
+      ...toggleShapes(this.layers, hiddenLayers).map((shape) => buildShape(shape, HTML_NS)),
+    );
   },
 
   showPlayback() {
@@ -144,10 +143,10 @@ export const CameraPlayer = {
   },
 };
 
-function buildShape({ tag, attributes, children = [], text }) {
-  const element = document.createElementNS(SVG_NS, tag);
+function buildShape({ tag, attributes, children = [], text }, namespace) {
+  const element = document.createElementNS(namespace, tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   if (text != null) element.textContent = text;
-  element.append(...children.map(buildShape));
+  element.append(...children.map((child) => buildShape(child, namespace)));
   return element;
 }

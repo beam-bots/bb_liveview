@@ -6,6 +6,8 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
   # The robot's registry is global.
   use BB.LiveView.CameraCase, async: false
 
+  use Mimic
+
   import BB.Unit
   import Phoenix.ConnTest, only: [get: 2]
 
@@ -14,13 +16,14 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       assert_push_event: 3,
       element: 2,
       has_element?: 2,
-      has_element?: 3,
       live: 2,
       refute_push_event: 4,
+      render: 1,
       render_click: 1
     ]
 
   alias BB.LiveView.AnnotatedRobot
+  alias BB.LiveView.Components.Cameras
   alias BB.LiveView.Sighting
 
   @moduletag cameras: [
@@ -73,18 +76,12 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       assert_push_event(view, @event, %{layer: @layer, primitives: []})
     end
 
-    test "gets a toggle named after the estimator that published it", %{conn: conn} do
+    test "is labelled after the estimator that published it", %{conn: conn} do
       view = live_cameras(conn)
-      refute has_element?(view, "[data-role=annotation-toggle]")
 
-      publish(@markers, at: nil)
-      assert_push_event(view, @event, %{layer: @layer})
+      publish(@markers, at: {1, 1})
 
-      assert has_element?(
-               view,
-               ~s([data-role=annotation-toggle][data-camera=eye][data-layer="#{@layer}"][aria-pressed=true]),
-               "markers"
-             )
+      assert_push_event(view, @event, %{layer: @layer, label: "markers"})
     end
 
     test "is drawn over the video, in an overlay the server leaves alone", %{conn: conn} do
@@ -96,16 +93,100 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
              )
     end
 
+    test "is toggled from a list the browser fills, not the server", %{conn: conn} do
+      view = live_cameras(conn)
+
+      publish(@markers, at: {1, 1})
+      assert_push_event(view, @event, %{layer: @layer})
+
+      assert has_element?(
+               view,
+               "#bb-camera-video-eye-1-layers[data-role=camera-layers][phx-update=ignore]"
+             )
+
+      refute has_element?(view, "[data-role=annotation-toggle]")
+    end
+
     test "is one layer per publishing path", %{conn: conn} do
       view = live_cameras(conn)
 
       publish(@markers, at: nil)
       publish([:sensor, :head, :eye, :faces], at: nil)
 
-      assert_push_event(view, @event, %{layer: @layer})
-      assert_push_event(view, @event, %{layer: "sensor/head/eye/faces"})
-      assert has_element?(view, "[data-role=annotation-toggle]", "faces")
-      assert has_element?(view, "[data-role=annotation-toggle]", "markers")
+      assert_push_event(view, @event, %{layer: @layer, label: "markers"})
+      assert_push_event(view, @event, %{layer: "sensor/head/eye/faces", label: "faces"})
+    end
+  end
+
+  describe "what reaches the Cameras component" do
+    @describetag cameras: [
+                   %{
+                     robot: AnnotatedRobot,
+                     name: :eye,
+                     path: [:sensor, :head, :eye],
+                     status: :capturing
+                   },
+                   %{
+                     robot: AnnotatedRobot,
+                     name: :tail,
+                     path: [:sensor, :tail],
+                     status: :capturing
+                   }
+                 ]
+
+    setup do
+      test = self()
+
+      stub(Cameras, :update, fn
+        %{event: {:sensor_message, path, _message}} = assigns, socket ->
+          send(test, {:sensor_message_reached, path})
+          call_original(Cameras, :update, [assigns, socket])
+
+        assigns, socket ->
+          call_original(Cameras, :update, [assigns, socket])
+      end)
+
+      :ok
+    end
+
+    test "is only what is published beneath a watched camera", %{conn: conn} do
+      view = live_cameras(conn)
+      allow(Cameras, self(), view.pid)
+
+      publish([:sensor, :tail, :markers], at: {1, 1})
+      publish([:sensor, :elsewhere], at: {1, 1})
+      publish([:sensor, :head, :eye], at: {1, 1})
+      publish(@markers, at: {1, 1})
+      render(view)
+
+      assert_received {:sensor_message_reached, @markers}
+      refute_received {:sensor_message_reached, [:sensor, :tail, :markers]}
+      refute_received {:sensor_message_reached, [:sensor, :elsewhere]}
+      refute_received {:sensor_message_reached, [:sensor, :head, :eye]}
+    end
+
+    test "is nothing once the camera stops being watched", %{conn: conn} do
+      view = live_cameras(conn)
+      allow(Cameras, self(), view.pid)
+
+      view |> element("[data-camera=eye] [data-role=camera-toggle]") |> render_click()
+      publish(@markers, at: {1, 1})
+      render(view)
+
+      refute_received {:sensor_message_reached, @markers}
+    end
+  end
+
+  describe "a message from another node" do
+    test "is dropped, because its capture time is on another node's clock", %{conn: conn} do
+      view = live_cameras(conn)
+
+      remote = %{BB.Message.new!(Sighting, :eye, at: {1, 1}) | node: :elsewhere@nohost}
+      BB.publish(AnnotatedRobot, @markers, remote)
+      publish(@markers, at: {2, 2})
+
+      assert_push_event(view, @event, %{primitives: [%{"position" => [2, 2]}]})
+      refute_push_event(view, @event, %{primitives: [%{"position" => [1, 1]}]}, 0)
     end
   end
 

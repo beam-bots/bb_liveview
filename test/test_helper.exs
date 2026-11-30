@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 Application.ensure_all_started(:mimic)
+Mimic.copy(BB.LiveView.Components.Cameras)
 
 # Start the test endpoint
 {:ok, _} = Application.ensure_all_started(:phoenix)

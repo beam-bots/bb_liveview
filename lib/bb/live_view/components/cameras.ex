@@ -46,12 +46,14 @@ defmodule BB.LiveView.Components.Cameras do
 
   ## Annotations
 
-  Estimators nested under a camera publish beneath its topic. The dashboard
-  forwards every sensor message here as `{:sensor_message, path, message}`,
-  and one published beneath a camera that is being watched, whose payload
-  `BB.LiveView.Camera.annotation/1` can draw, becomes a layer over that
-  camera's video: one layer per publishing path, named after the path's last
-  element. Each message is pushed to the camera's `CameraPlayer` hook as
+  Estimators nested under a camera publish beneath its topic. Whenever the
+  set of watched cameras changes, this component tells the dashboard their
+  topics with `{:watched_camera_topics, topics}`, sent to its own process,
+  and the dashboard forwards only the sensor messages published beneath one
+  of them, as `{:sensor_message, path, message}`. One whose payload
+  `BB.LiveView.Camera.annotation/1` can draw becomes a layer over that
+  camera's video: one layer per publishing path, labelled with the path's
+  last element. Each message is pushed to the camera's `CameraPlayer` hook as
   `annotation-<video id>`, and replaces the layer whole; a message with no
   primitives clears it.
 
@@ -61,9 +63,16 @@ defmodule BB.LiveView.Components.Cameras do
   counts down from when it hears. A message that has already expired when it
   arrives clears the layer: anything older on screen has expired too.
 
-  Each layer gets a toggle under the video. Hiding one is the browser's
-  business alone - the toggle flips its own `aria-pressed` and tells the hook,
-  and nothing reaches the server.
+  A message stamped by another node is dropped. Its `monotonic_time` is from
+  that node's clock, which can't be compared with this one's, so its time
+  left can't be known - the same reason `bb`'s estimators refuse cross-node
+  envelopes.
+
+  Each layer gets a toggle under the video while it is on screen, and loses
+  it when the layer is cleared or expires. The toggles are the browser's
+  business alone: the hook draws them, remembers which layers the viewer hid
+  for as long as the page is open - so a layer that comes back, or a camera
+  watched again, keeps the viewer's choice - and nothing reaches the server.
 
   ## Opening the dashboard does not switch a camera on
 
@@ -103,7 +112,6 @@ defmodule BB.LiveView.Components.Cameras do
   use Phoenix.LiveComponent
 
   alias BB.LiveView.Camera
-  alias Phoenix.LiveView.JS
 
   @retry_ms 2_000
 
@@ -114,11 +122,11 @@ defmodule BB.LiveView.Components.Cameras do
        cameras: [],
        choices: %{},
        ice_servers: [],
-       layers: %{},
        selected: nil,
        sessions: %{},
        view: :single,
        visible: true,
+       watched_topics: [],
        watches: %{},
        webrtc?: false
      )}
@@ -132,6 +140,10 @@ defmodule BB.LiveView.Components.Cameras do
   def update(%{event: {:stream_message, message}}, socket) do
     {:ok, handle_stream_event(socket, find_stream_event(socket, message))}
   end
+
+  def update(%{event: {:sensor_message, _path, %BB.Message{node: node}}}, socket)
+      when node != node(),
+      do: {:ok, socket}
 
   def update(%{event: {:sensor_message, path, message}}, socket) do
     {:ok, annotate(socket, path, message)}
@@ -154,7 +166,7 @@ defmodule BB.LiveView.Components.Cameras do
         # called, so neither the viewer's choices nor their streams carry over.
         socket
         |> stop_watches()
-        |> assign(choices: %{}, layers: %{}, selected: nil)
+        |> assign(choices: %{}, selected: nil)
         |> discover(robot_module)
       end
 
@@ -290,24 +302,12 @@ defmodule BB.LiveView.Components.Cameras do
             </div>
 
             <div
-              :if={watch_session(camera, @watches) && camera_layers(camera, @layers) != []}
+              :if={watch_session(camera, @watches)}
+              id={"#{video_id(camera.name, watch_session(camera, @watches))}-layers"}
               class="bb-camera-layers"
               data-role="camera-layers"
-            >
-              <span class="bb-camera-layers-label">Overlays</span>
-              <button
-                :for={{id, name} <- camera_layers(camera, @layers)}
-                type="button"
-                class="bb-camera-layer-toggle"
-                data-role="annotation-toggle"
-                data-camera={camera.name}
-                data-layer={id}
-                aria-pressed="true"
-                phx-click={toggle_layer(camera, @watches)}
-              >
-                {name}
-              </button>
-            </div>
+              phx-update="ignore"
+            ></div>
 
             <div class="bb-camera-footer">
               <span class="bb-camera-stream">
@@ -343,8 +343,6 @@ defmodule BB.LiveView.Components.Cameras do
   defp annotate(socket, path, message) do
     with {camera, session} <- watched_camera_above(socket.assigns, path),
          %{} = annotation <- Camera.annotation(message.payload) do
-      layer = Enum.join(path, "/")
-
       ttl =
         Camera.time_to_live(
           annotation.lifetime,
@@ -352,27 +350,24 @@ defmodule BB.LiveView.Components.Cameras do
           System.monotonic_time(:nanosecond)
         )
 
-      socket
-      |> put_layer(camera, layer, path |> List.last() |> Atom.to_string())
-      |> push_event(
+      push_event(
+        socket,
         "annotation-#{video_id(camera.name, session)}",
-        annotation_event(layer, annotation, ttl)
+        annotation_event(path, annotation, ttl)
       )
     else
       _not_drawn -> socket
     end
   end
 
-  defp annotation_event(layer, annotation, :infinity),
-    do: layer_event(layer, annotation, nil, annotation.primitives)
+  defp annotation_event(path, annotation, :infinity),
+    do: layer_event(path, annotation, nil, annotation.primitives)
 
-  defp annotation_event(layer, annotation, ttl) when ttl > 0,
-    do: layer_event(layer, annotation, ttl, annotation.primitives)
+  defp annotation_event(path, annotation, ttl) when ttl > 0,
+    do: layer_event(path, annotation, ttl, annotation.primitives)
 
-  defp annotation_event(layer, annotation, _expired),
-    do: layer_event(layer, annotation, 0, [])
-
-  defp camera_layers(camera, layers), do: Map.get(layers, Atom.to_string(camera.name), [])
+  defp annotation_event(path, annotation, _expired),
+    do: layer_event(path, annotation, 0, [])
 
   defp choice(camera, choices), do: Map.get(choices, Atom.to_string(camera.name))
 
@@ -384,7 +379,7 @@ defmodule BB.LiveView.Components.Cameras do
   end
 
   defp drop_watch(socket, name) do
-    assign(socket, :watches, Map.delete(socket.assigns.watches, name))
+    put_watches(socket, Map.delete(socket.assigns.watches, name))
   end
 
   defp empty_message do
@@ -424,9 +419,10 @@ defmodule BB.LiveView.Components.Cameras do
   defp handle_stream_event(socket, {name, entry, :ended}),
     do: retry_later(socket, name, entry.session)
 
-  defp layer_event(layer, annotation, ttl, primitives) do
+  defp layer_event(path, annotation, ttl, primitives) do
     %{
-      layer: layer,
+      layer: Enum.join(path, "/"),
+      label: path |> List.last() |> Atom.to_string(),
       width: annotation.width,
       height: annotation.height,
       ttl: ttl,
@@ -436,18 +432,23 @@ defmodule BB.LiveView.Components.Cameras do
 
   defp overlay_id(name, session), do: "#{video_id(name, session)}-overlay"
 
-  defp put_layer(socket, camera, layer, label) do
-    name = Atom.to_string(camera.name)
-    layers = Map.get(socket.assigns.layers, name, [])
-
-    if List.keymember?(layers, layer, 0),
-      do: socket,
-      else:
-        assign(socket, :layers, Map.put(socket.assigns.layers, name, layers ++ [{layer, label}]))
+  defp put_watch(socket, name, watch) do
+    put_watches(socket, Map.put(socket.assigns.watches, name, watch))
   end
 
-  defp put_watch(socket, name, watch) do
-    assign(socket, :watches, Map.put(socket.assigns.watches, name, watch))
+  # Every change to the watches goes through here, so the dashboard always
+  # knows which topics to forward sensor messages from - and hears about it
+  # only when that changes, not on every re-watch.
+  defp put_watches(socket, watches) do
+    socket = assign(socket, :watches, watches)
+    topics = watched_topics(socket.assigns)
+
+    if topics == socket.assigns.watched_topics do
+      socket
+    else
+      send(self(), {:watched_camera_topics, topics})
+      assign(socket, :watched_topics, topics)
+    end
   end
 
   defp resolve(socket, name) do
@@ -515,7 +516,7 @@ defmodule BB.LiveView.Components.Cameras do
 
   defp stop_watches(socket) do
     socket.assigns.watches |> Map.values() |> Enum.each(&stop_watch/1)
-    assign(socket, :watches, %{})
+    put_watches(socket, %{})
   end
 
   # Watches what should be playing, and stops what shouldn't. Nothing is
@@ -542,14 +543,7 @@ defmodule BB.LiveView.Components.Cameras do
 
     wanted
     |> Enum.reject(&Map.has_key?(keep, Atom.to_string(&1.name)))
-    |> Enum.reduce(assign(socket, :watches, keep), &start_watch(&2, &1))
-  end
-
-  defp toggle_layer(camera, watches) do
-    JS.toggle_attribute({"aria-pressed", "true", "false"})
-    |> JS.dispatch("bb:annotation-toggle",
-      to: "##{overlay_id(camera.name, watch_session(camera, watches))}"
-    )
+    |> Enum.reduce(put_watches(socket, keep), &start_watch(&2, &1))
   end
 
   defp video_id(name, session), do: "bb-camera-video-#{name}-#{session}"
@@ -572,6 +566,10 @@ defmodule BB.LiveView.Components.Cameras do
       if session && length(path) > length(camera.topic) && List.starts_with?(path, camera.topic),
         do: {camera, session}
     end)
+  end
+
+  defp watched_topics(assigns) do
+    for camera <- assigns.cameras, watch_session(camera, assigns.watches), do: camera.topic
   end
 
   defp watch_session(camera, watches) do

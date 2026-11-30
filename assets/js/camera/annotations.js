@@ -4,34 +4,37 @@
 
 /**
  * The parts of a camera's annotation overlay that don't need a browser: which
- * layers are up and when they expire, and what SVG draws each one.
+ * layers are up and when they expire, what SVG draws each one, and the
+ * toggles that show and hide them.
  *
  * A layer arrives from the server as
- * `{layer, width, height, ttl, primitives}`. It replaces whatever that layer
- * held; with no primitives, or with no time left, it clears it. `ttl` is in
- * milliseconds and `null` for a layer that doesn't expire. It is counted from
- * when the browser hears it, because the server measured it from the frame's
- * capture time on a clock this page can't read.
+ * `{layer, label, width, height, ttl, primitives}`. It replaces whatever that
+ * layer held; with no primitives, or with no time left, it clears it. `ttl` is
+ * in milliseconds and `null` for a layer that doesn't expire. It is counted
+ * from when the browser hears it, because the server measured it from the
+ * frame's capture time on a clock this page can't read.
  *
  * Shapes are described as `{tag, attributes, children, text}` rather than
  * built, so this module can be exercised without a DOM.
  */
 
+export const HTML_NS = "http://www.w3.org/1999/xhtml";
 export const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Monospaced, so a label's background can be sized without measuring it:
+// A label's background is sized from an estimate rather than measured:
+// `getBBox()` would force a layout pass on every redraw. Monospaced, because
 // most monospace faces advance close to 0.6em per character.
 const LABEL_FONT = "ui-monospace, SFMono-Regular, Menlo, monospace";
 const LABEL_ADVANCE = 0.6;
 const LABEL_DESCENT = 0.25;
 
-export function applyLayer(layers, { layer, width, height, ttl, primitives }, now) {
+export function applyLayer(layers, { layer, label, width, height, ttl, primitives }, now) {
   const next = new Map(layers);
 
   if (primitives.length === 0 || (ttl !== null && ttl <= 0)) {
     next.delete(layer);
   } else {
-    next.set(layer, { width, height, primitives, expiresAt: ttl === null ? Infinity : now + ttl });
+    next.set(layer, { label, width, height, primitives, expiresAt: ttl === null ? Infinity : now + ttl });
   }
 
   return next;
@@ -45,14 +48,58 @@ export function nextExpiry(layers) {
   return Math.min(Infinity, ...[...layers.values()].map(({ expiresAt }) => expiresAt));
 }
 
-// The layers the viewer has switched off, read from the toggles the server
-// renders: their `aria-pressed` is flipped in the browser and nowhere else.
-export function hiddenLayers(toggles) {
-  return new Set(
-    [...toggles]
-      .filter((toggle) => toggle.getAttribute("aria-pressed") === "false")
-      .map((toggle) => toggle.dataset.layer),
-  );
+// One timer for the whole overlay, always set for the layer due to expire
+// first. `onExpire` is expected to expire layers and schedule again.
+export function expiryTimer(onExpire, clock = globalThis.performance) {
+  let timeout;
+
+  return {
+    schedule(layers) {
+      clearTimeout(timeout);
+      const at = nextExpiry(layers);
+      timeout = at === Infinity ? undefined : setTimeout(onExpire, Math.max(0, at - clock.now()));
+    },
+
+    cancel() {
+      clearTimeout(timeout);
+    },
+  };
+}
+
+// The viewer's choices are kept by layer path rather than on the toggles, so
+// they outlive a layer that clears and comes back.
+export function toggleHidden(hidden, layer) {
+  const next = new Set(hidden);
+  if (next.has(layer)) next.delete(layer);
+  else next.add(layer);
+  return next;
+}
+
+export function overlayShapes(layers, hidden, objectFit) {
+  return [...layers]
+    .filter(([name]) => !hidden.has(name))
+    .map(([name, layer]) => layerShape(layer, name, objectFit));
+}
+
+// A toggle for each layer that is up, and nothing at all when none is.
+export function toggleShapes(layers, hidden) {
+  if (layers.size === 0) return [];
+
+  const label = { tag: "span", attributes: { class: "bb-camera-layers-label" }, text: "Overlays" };
+
+  const toggles = [...layers].map(([name, layer]) => ({
+    tag: "button",
+    attributes: {
+      type: "button",
+      class: "bb-camera-layer-toggle",
+      "data-role": "annotation-toggle",
+      "data-layer": name,
+      "aria-pressed": String(!hidden.has(name)),
+    },
+    text: layer.label,
+  }));
+
+  return [label, ...toggles];
 }
 
 // Every layer is scaled the way the video's picture is, so it lines up with

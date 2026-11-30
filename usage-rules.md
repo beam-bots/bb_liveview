@@ -139,6 +139,13 @@ that also implements `BB.Camera` — and previews it over WebRTC with
 8. **The seam is `config :bb_liveview, :camera, MyImplementation`**, a module
    implementing `BB.LiveView.Camera`. The default reaches `bb_camera` and
    `bb_camera_webrtc`; the tests use a double.
+9. **Estimator results are drawn over the video as layers.** Any message
+   published beneath a watched camera's path whose payload implements
+   `BB.Camera.Annotation` becomes a layer, one per publishing path, with its
+   own show/hide toggle. Each message replaces its layer, and a layer clears
+   when its lifetime has passed since the frame was captured. Nothing needs
+   configuring here: to get an overlay, implement the protocol for the
+   payload, in the package that defines it.
 
 ## Anti-patterns
 

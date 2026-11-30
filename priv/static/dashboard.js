@@ -9883,7 +9883,7 @@ var AutoScroll = {
   }
 };
 
-// ../../bb_camera_webrtc/assets/player.js
+// ../deps/bb_camera_webrtc/assets/player.js
 function createPlayerHook(iceServers = []) {
   return {
     mounted() {
@@ -9923,16 +9923,17 @@ function createPlayerHook(iceServers = []) {
 }
 
 // js/camera/annotations.js
+var HTML_NS = "http://www.w3.org/1999/xhtml";
 var SVG_NS = "http://www.w3.org/2000/svg";
 var LABEL_FONT = "ui-monospace, SFMono-Regular, Menlo, monospace";
 var LABEL_ADVANCE = 0.6;
 var LABEL_DESCENT = 0.25;
-function applyLayer(layers, { layer, width, height, ttl, primitives }, now) {
+function applyLayer(layers, { layer, label, width, height, ttl, primitives }, now) {
   const next = new Map(layers);
   if (primitives.length === 0 || ttl !== null && ttl <= 0) {
     next.delete(layer);
   } else {
-    next.set(layer, { width, height, primitives, expiresAt: ttl === null ? Infinity : now + ttl });
+    next.set(layer, { label, width, height, primitives, expiresAt: ttl === null ? Infinity : now + ttl });
   }
   return next;
 }
@@ -9942,10 +9943,43 @@ function expireLayers(layers, now) {
 function nextExpiry(layers) {
   return Math.min(Infinity, ...[...layers.values()].map(({ expiresAt }) => expiresAt));
 }
-function hiddenLayers(toggles) {
-  return new Set(
-    [...toggles].filter((toggle) => toggle.getAttribute("aria-pressed") === "false").map((toggle) => toggle.dataset.layer)
-  );
+function expiryTimer(onExpire, clock = globalThis.performance) {
+  let timeout;
+  return {
+    schedule(layers) {
+      clearTimeout(timeout);
+      const at = nextExpiry(layers);
+      timeout = at === Infinity ? void 0 : setTimeout(onExpire, Math.max(0, at - clock.now()));
+    },
+    cancel() {
+      clearTimeout(timeout);
+    }
+  };
+}
+function toggleHidden(hidden, layer) {
+  const next = new Set(hidden);
+  if (next.has(layer)) next.delete(layer);
+  else next.add(layer);
+  return next;
+}
+function overlayShapes(layers, hidden, objectFit) {
+  return [...layers].filter(([name]) => !hidden.has(name)).map(([name, layer]) => layerShape(layer, name, objectFit));
+}
+function toggleShapes(layers, hidden) {
+  if (layers.size === 0) return [];
+  const label = { tag: "span", attributes: { class: "bb-camera-layers-label" }, text: "Overlays" };
+  const toggles = [...layers].map(([name, layer]) => ({
+    tag: "button",
+    attributes: {
+      type: "button",
+      class: "bb-camera-layer-toggle",
+      "data-role": "annotation-toggle",
+      "data-layer": name,
+      "aria-pressed": String(!hidden.has(name))
+    },
+    text: layer.label
+  }));
+  return [label, ...toggles];
 }
 function preserveAspectRatio(objectFit) {
   switch (objectFit) {
@@ -10084,6 +10118,7 @@ function describePlayback(connectionState, fps) {
 }
 
 // js/hooks/camera_player.js
+var hiddenLayers = /* @__PURE__ */ new Set();
 var CameraPlayer = {
   mounted() {
     this.el.muted = true;
@@ -10099,7 +10134,7 @@ var CameraPlayer = {
     this.startOverlay();
   },
   destroyed() {
-    clearTimeout(this.expiry);
+    this.expiry.cancel();
     clearInterval(this.meter);
     if (this.frameCallback != null) this.el.cancelVideoFrameCallback(this.frameCallback);
     this.player.destroyed.call(this);
@@ -10128,46 +10163,42 @@ var CameraPlayer = {
   },
   startOverlay() {
     this.overlay = document.getElementById(`${this.el.id}-overlay`);
+    this.toggles = document.getElementById(`${this.el.id}-layers`);
     this.layers = /* @__PURE__ */ new Map();
-    this.hidden = this.readToggles();
+    this.expiry = expiryTimer(() => this.drawOverlay());
     this.handleEvent(`annotation-${this.el.id}`, (layer) => {
       this.layers = applyLayer(this.layers, layer, performance.now());
       this.drawOverlay();
     });
-    this.overlay?.addEventListener("bb:annotation-toggle", () => {
-      this.hidden = this.readToggles();
+    this.toggles?.addEventListener("click", ({ target }) => {
+      const toggle = target.closest("[data-role=annotation-toggle]");
+      if (toggle == null) return;
+      hiddenLayers = toggleHidden(hiddenLayers, toggle.dataset.layer);
       this.drawOverlay();
     });
-  },
-  readToggles() {
-    const camera = CSS.escape(this.el.dataset.camera);
-    return hiddenLayers(document.querySelectorAll(`[data-role=annotation-toggle][data-camera="${camera}"]`));
   },
   // Redrawn whole on every change: a layer is replaced whole by each message
   // anyway, and there are only ever a handful of them.
   drawOverlay() {
     this.layers = expireLayers(this.layers, performance.now());
-    if (this.overlay == null) return;
+    this.expiry.schedule(this.layers);
     const objectFit = getComputedStyle(this.el).objectFit;
-    const shapes = [...this.layers].filter(([name]) => !this.hidden.has(name)).map(([name, layer]) => buildShape(layerShape(layer, name, objectFit)));
-    this.overlay.replaceChildren(...shapes);
-    this.scheduleExpiry();
-  },
-  scheduleExpiry() {
-    clearTimeout(this.expiry);
-    const at = nextExpiry(this.layers);
-    if (at === Infinity) return;
-    this.expiry = setTimeout(() => this.drawOverlay(), Math.max(0, at - performance.now()));
+    this.overlay?.replaceChildren(
+      ...overlayShapes(this.layers, hiddenLayers, objectFit).map((shape) => buildShape(shape, SVG_NS))
+    );
+    this.toggles?.replaceChildren(
+      ...toggleShapes(this.layers, hiddenLayers).map((shape) => buildShape(shape, HTML_NS))
+    );
   },
   showPlayback() {
     if (this.playback) this.playback.textContent = describePlayback(this.pc.connectionState, this.fps);
   }
 };
-function buildShape({ tag, attributes, children = [], text }) {
-  const element = document.createElementNS(SVG_NS, tag);
+function buildShape({ tag, attributes, children = [], text }, namespace) {
+  const element = document.createElementNS(namespace, tag);
   for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
   if (text != null) element.textContent = text;
-  element.append(...children.map(buildShape));
+  element.append(...children.map((child) => buildShape(child, namespace)));
   return element;
 }
 

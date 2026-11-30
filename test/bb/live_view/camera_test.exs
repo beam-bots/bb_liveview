@@ -189,4 +189,43 @@ defmodule BB.LiveView.CameraTest do
       refute_received {:synthetic_camera, {:from_browser, :eye, _message}}
     end
   end
+
+  describe "annotation/1" do
+    test "describes a drawable payload as data a browser can be handed" do
+      assert %{
+               width: 320,
+               height: 240,
+               lifetime: 60_000_000_000,
+               primitives: [
+                 %{
+                   "kind" => "circle",
+                   "position" => [1, 2],
+                   "diameter" => 8,
+                   "fill_color" => %{red: 1.0, green: +0.0, blue: +0.0, alpha: 1.0},
+                   "outline_color" => nil,
+                   "thickness" => 1.0
+                 }
+               ]
+             } = Camera.annotation(%BB.LiveView.Sighting{at: {1, 2}})
+    end
+
+    test "keeps a lifetime of :infinity" do
+      assert %{lifetime: :infinity} =
+               Camera.annotation(%BB.LiveView.Sighting{at: nil, lifetime: :infinity})
+    end
+
+    test "is nil for a payload with no annotation" do
+      assert Camera.annotation(%BB.Message.Camera.BeginCapture{subscriber_count: 1}) == nil
+      assert Camera.annotation(:not_a_payload) == nil
+    end
+
+    @tag available?: false
+    test "is nil for everything without a camera package" do
+      assert Camera.annotation(%BB.LiveView.Sighting{at: {1, 2}}) == nil
+    end
+  end
+
+  describe "time_to_live/3" do
+    doctest BB.LiveView.Camera, only: [time_to_live: 3]
+  end
 end

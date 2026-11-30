@@ -75,6 +75,11 @@ defmodule BB.LiveView.SyntheticCamera do
     :ok
   end
 
+  # Annotations come from the payload, not the camera, so the real
+  # `bb_camera` protocol answers - which is what the tests want to exercise.
+  @impl BB.LiveView.Camera
+  defdelegate annotation(payload), to: BB.LiveView.Camera.BBCamera
+
   @impl BB.LiveView.Camera
   def available? do
     GenServer.call(__MODULE__, :available?)

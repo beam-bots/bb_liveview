@@ -13,7 +13,10 @@
  *   - takes its ICE servers from the element, so they can be configured on
  *     the server rather than baked into this bundle;
  *   - asks the browser for its smallest jitter buffer; and
- *   - shows the connection state and the frame rate actually played.
+ *   - shows the connection state and the frame rate actually played; and
+ *   - draws the annotation layers the server pushes over the video, in an
+ *     SVG overlay that is scaled the way the picture is, with a toggle under
+ *     the video for each layer that is up.
  *
  * A stream that ends is replaced by the server with a new session, which is a
  * new element id: LiveView destroys this hook, closing its connection, and
@@ -23,12 +26,28 @@
 import { createPlayerHook } from "bb_camera_webrtc/assets/player.js";
 
 import {
+  HTML_NS,
+  SVG_NS,
+  applyLayer,
+  expireLayers,
+  expiryTimer,
+  overlayShapes,
+  toggleHidden,
+  toggleShapes,
+} from "../camera/annotations.js";
+
+import {
   describePlayback,
   framesPerSecond,
   iceServersFrom,
   lowerLatency,
   tagSignal,
 } from "../camera/playback.js";
+
+// Shared by every preview on the page, and kept across the hooks a re-watch
+// replaces, so a hidden layer stays hidden until the page is closed. Layers
+// are keyed by their full path, which already names the camera.
+let hiddenLayers = new Set();
 
 export const CameraPlayer = {
   mounted() {
@@ -49,9 +68,11 @@ export const CameraPlayer = {
     this.playback = document.getElementById(`${this.el.id}-playback`);
     this.startMeter();
     this.showPlayback();
+    this.startOverlay();
   },
 
   destroyed() {
+    this.expiry.cancel();
     clearInterval(this.meter);
     if (this.frameCallback != null) this.el.cancelVideoFrameCallback(this.frameCallback);
     this.player.destroyed.call(this);
@@ -83,7 +104,49 @@ export const CameraPlayer = {
     }, 1000);
   },
 
+  startOverlay() {
+    this.overlay = document.getElementById(`${this.el.id}-overlay`);
+    this.toggles = document.getElementById(`${this.el.id}-layers`);
+    this.layers = new Map();
+    this.expiry = expiryTimer(() => this.drawOverlay());
+
+    this.handleEvent(`annotation-${this.el.id}`, (layer) => {
+      this.layers = applyLayer(this.layers, layer, performance.now());
+      this.drawOverlay();
+    });
+
+    this.toggles?.addEventListener("click", ({ target }) => {
+      const toggle = target.closest("[data-role=annotation-toggle]");
+      if (toggle == null) return;
+      hiddenLayers = toggleHidden(hiddenLayers, toggle.dataset.layer);
+      this.drawOverlay();
+    });
+  },
+
+  // Redrawn whole on every change: a layer is replaced whole by each message
+  // anyway, and there are only ever a handful of them.
+  drawOverlay() {
+    this.layers = expireLayers(this.layers, performance.now());
+    this.expiry.schedule(this.layers);
+
+    const objectFit = getComputedStyle(this.el).objectFit;
+    this.overlay?.replaceChildren(
+      ...overlayShapes(this.layers, hiddenLayers, objectFit).map((shape) => buildShape(shape, SVG_NS)),
+    );
+    this.toggles?.replaceChildren(
+      ...toggleShapes(this.layers, hiddenLayers).map((shape) => buildShape(shape, HTML_NS)),
+    );
+  },
+
   showPlayback() {
     if (this.playback) this.playback.textContent = describePlayback(this.pc.connectionState, this.fps);
   },
 };
+
+function buildShape({ tag, attributes, children = [], text }, namespace) {
+  const element = document.createElementNS(namespace, tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (text != null) element.textContent = text;
+  element.append(...children.map((child) => buildShape(child, namespace)));
+  return element;
+}

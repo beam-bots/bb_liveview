@@ -65,6 +65,7 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:tabs, visualisation: "3D view")
       |> assign(:latest_joint_message, nil)
       |> assign(:joint_state_flush_scheduled, false)
+      |> assign(:watched_camera_topics, [])
       |> assign_new(:drive, fn -> nil end)
       |> assign_new(:ice_servers, fn -> [] end)
 
@@ -215,13 +216,26 @@ defmodule BB.LiveView.DashboardLive do
     {:noreply, socket}
   end
 
+  # Estimators nested under a camera publish beneath its topic, which the
+  # `[:sensor]` subscription already covers - subscribing to each camera's
+  # topic as well would deliver every such message twice. This runs for every
+  # sensor message, so only those beneath a camera being watched reach the
+  # Cameras component, which decides what is drawable.
   def handle_info({:bb, path, %BB.Message{} = message}, socket) do
+    if Enum.any?(socket.assigns.watched_camera_topics, &beneath?(path, &1)) do
+      send_update(Cameras, id: "cameras", event: {:sensor_message, path, message})
+    end
+
     send_update(EventStream,
       id: "event_stream",
       event: {:new_message, path, message}
     )
 
     {:noreply, socket}
+  end
+
+  def handle_info({:watched_camera_topics, topics}, socket) do
+    {:noreply, assign(socket, :watched_camera_topics, topics)}
   end
 
   # Direct notification from JointControl for immediate visualisation update
@@ -358,6 +372,12 @@ defmodule BB.LiveView.DashboardLive do
     </div>
     """
   end
+
+  # Strictly beneath: a camera's own topic carries its lifecycle, not
+  # annotations.
+  defp beneath?([segment | path], [segment | topic]), do: beneath?(path, topic)
+  defp beneath?([_segment | _path], []), do: true
+  defp beneath?(_path, _topic), do: false
 
   defp header(assigns) do
     ~H"""

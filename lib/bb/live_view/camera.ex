@@ -30,6 +30,16 @@ defmodule BB.LiveView.Camera do
   `signal/2` hands the browser's replies back, and `unwatch/1` stops a stream,
   as does the caller exiting.
 
+  ## Annotations
+
+  An estimator nested under a camera publishes beneath the camera's topic, and
+  a payload that implements `bb_camera`'s `BB.Camera.Annotation` protocol is
+  drawn over the camera's video as a layer. `annotation/1` asks the
+  implementation whether a payload is one, and what to draw, as plain data -
+  so nothing here knows any payload type, or `bb_camera`'s structs.
+  `time_to_live/3` says how much longer a layer has, measured from the
+  message's capture time.
+
   ## Optional dependencies
 
   Neither `bb_camera` nor `bb_camera_webrtc` is required. Every call goes
@@ -75,11 +85,30 @@ defmodule BB.LiveView.Camera do
           frame_rate: float | nil
         }
 
+  @typedoc """
+  A layer to draw over a camera's video, as data a browser can be handed.
+
+  Coordinates are pixels of a `width` by `height` frame, with the origin at
+  the top-left corner of the top-left pixel. `lifetime` is in nanoseconds.
+  Each primitive is a map with a `"kind"` of `"points"`, `"circle"` or
+  `"text"` and the fields of `bb_camera`'s primitive of that name, points as
+  `[x, y]` lists.
+  """
+  @type annotation :: %{
+          width: pos_integer,
+          height: pos_integer,
+          lifetime: non_neg_integer | :infinity,
+          primitives: [map]
+        }
+
   @typedoc "A stream being watched. Opaque: only the implementation looks inside."
   @type watch :: term
 
   @typedoc "What a stream's message means for one watch."
   @type stream_event :: {:signal, map} | :ended | nil
+
+  @doc "The layer to draw for a message payload, or `nil` if it isn't drawn."
+  @callback annotation(payload :: struct) :: annotation | nil
 
   @doc "Whether a camera implementation is installed."
   @callback available?() :: boolean
@@ -111,6 +140,18 @@ defmodule BB.LiveView.Camera do
 
   @doc "Whether cameras can be streamed to a browser."
   @callback webrtc_available?() :: boolean
+
+  @doc """
+  The layer to draw over a camera's video for a message payload, or `nil` for
+  a payload that isn't drawn - including every payload when no camera package
+  is installed.
+  """
+  @spec annotation(term) :: annotation | nil
+  def annotation(payload) when is_struct(payload) do
+    if available?(), do: implementation().annotation(payload)
+  end
+
+  def annotation(_payload), do: nil
 
   @doc """
   Whether a camera implementation is installed.
@@ -194,6 +235,34 @@ defmodule BB.LiveView.Camera do
   def stream_message?(message) do
     implementation().stream_message?(message)
   end
+
+  @doc """
+  How many milliseconds a layer has left to live, given its lifetime in
+  nanoseconds, its message's capture time and the time now, both from
+  `System.monotonic_time(:nanosecond)`.
+
+  Zero or less means the layer has already expired. A browser can't compare
+  its clock with the BEAM's, so this is what it is told, and it counts down
+  from when it hears.
+
+  Both times must come from this node's clock. A message stamped by another
+  node carries that node's `monotonic_time`, so it has no time to live here,
+  and the Cameras component drops it before asking.
+
+      iex> BB.LiveView.Camera.time_to_live(250_000_000, 1_000_000_000, 1_100_000_000)
+      150
+
+      iex> BB.LiveView.Camera.time_to_live(250_000_000, 1_000_000_000, 1_300_000_000)
+      -50
+
+      iex> BB.LiveView.Camera.time_to_live(:infinity, 1_000_000_000, 9_000_000_000)
+      :infinity
+  """
+  @spec time_to_live(non_neg_integer | :infinity, integer, integer) :: integer | :infinity
+  def time_to_live(:infinity, _captured_at, _now), do: :infinity
+
+  def time_to_live(lifetime, captured_at, now),
+    do: System.convert_time_unit(lifetime - (now - captured_at), :nanosecond, :millisecond)
 
   @doc """
   Stops a stream. Afterwards the caller receives nothing more about it.

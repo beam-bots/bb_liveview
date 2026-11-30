@@ -25,11 +25,9 @@ defmodule BB.LiveView.Camera.BBCamera do
   """
   @type watch :: %{robot: module, camera: atom, ref: reference, signaling: struct}
 
-  # A `bb_camera` that predates annotations has no protocol to ask, so it is
-  # checked for on its own rather than assumed from `available?/0`.
   @impl BB.LiveView.Camera
   def annotation(payload) do
-    if Code.ensure_loaded?(annotation_protocol()) and annotation_protocol().impl_for(payload) do
+    if annotation_protocol().impl_for(payload) do
       payload |> annotation_protocol().layer() |> describe_layer()
     end
   end

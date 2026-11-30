@@ -25,7 +25,7 @@ the robot declares appears in the Cameras tab.
 def deps do
   [
     {:bb_liveview, "~> 0.4"},
-    {:bb_camera, "~> 0.2"},
+    {:bb_camera, "~> 0.3"},
     {:bb_camera_webrtc, "~> 0.1"},
     {:decimal, "~> 3.0", override: true}
   ]

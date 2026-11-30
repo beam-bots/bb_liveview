@@ -9883,7 +9883,7 @@ var AutoScroll = {
   }
 };
 
-// ../deps/bb_camera_webrtc/assets/player.js
+// ../../bb_camera_webrtc/assets/player.js
 function createPlayerHook(iceServers = []) {
   return {
     mounted() {
@@ -9920,6 +9920,136 @@ function createPlayerHook(iceServers = []) {
       this.pc?.close();
     }
   };
+}
+
+// js/camera/annotations.js
+var SVG_NS = "http://www.w3.org/2000/svg";
+var LABEL_FONT = "ui-monospace, SFMono-Regular, Menlo, monospace";
+var LABEL_ADVANCE = 0.6;
+var LABEL_DESCENT = 0.25;
+function applyLayer(layers, { layer, width, height, ttl, primitives }, now) {
+  const next = new Map(layers);
+  if (primitives.length === 0 || ttl !== null && ttl <= 0) {
+    next.delete(layer);
+  } else {
+    next.set(layer, { width, height, primitives, expiresAt: ttl === null ? Infinity : now + ttl });
+  }
+  return next;
+}
+function expireLayers(layers, now) {
+  return new Map([...layers].filter(([, { expiresAt }]) => expiresAt > now));
+}
+function nextExpiry(layers) {
+  return Math.min(Infinity, ...[...layers.values()].map(({ expiresAt }) => expiresAt));
+}
+function hiddenLayers(toggles) {
+  return new Set(
+    [...toggles].filter((toggle) => toggle.getAttribute("aria-pressed") === "false").map((toggle) => toggle.dataset.layer)
+  );
+}
+function preserveAspectRatio(objectFit) {
+  switch (objectFit) {
+    case "fill":
+      return "none";
+    case "cover":
+      return "xMidYMid slice";
+    default:
+      return "xMidYMid meet";
+  }
+}
+function layerShape(layer, name, objectFit) {
+  return {
+    tag: "svg",
+    attributes: {
+      "data-layer": name,
+      viewBox: `0 0 ${layer.width} ${layer.height}`,
+      preserveAspectRatio: preserveAspectRatio(objectFit)
+    },
+    children: layer.primitives.flatMap(primitiveShapes)
+  };
+}
+function primitiveShapes(primitive) {
+  switch (primitive.kind) {
+    case "points":
+      return pointsShapes(primitive);
+    case "circle":
+      return [circleShape(primitive)];
+    case "text":
+      return textShapes(primitive);
+    default:
+      return [];
+  }
+}
+function colour(colour2) {
+  if (colour2 == null) return "none";
+  const channel = (value) => Math.round(value * 255);
+  return `rgba(${channel(colour2.red)}, ${channel(colour2.green)}, ${channel(colour2.blue)}, ${colour2.alpha})`;
+}
+function pointsShapes({ type, points, outline_color, fill_color, thickness }) {
+  const stroke = {
+    stroke: colour(outline_color),
+    "stroke-width": thickness,
+    "stroke-linejoin": "round",
+    "stroke-linecap": "round"
+  };
+  switch (type) {
+    case "points":
+      return points.map(([cx, cy]) => ({
+        tag: "circle",
+        attributes: { cx, cy, r: thickness / 2, fill: colour(outline_color) }
+      }));
+    case "line_strip":
+      return [{ tag: "polyline", attributes: { points: pointList(points), fill: "none", ...stroke } }];
+    case "line_loop":
+      return [{ tag: "polygon", attributes: { points: pointList(points), fill: colour(fill_color), ...stroke } }];
+    case "line_list":
+      return [{ tag: "path", attributes: { d: segments(points), fill: "none", ...stroke } }];
+    default:
+      return [];
+  }
+}
+function circleShape({ position: [cx, cy], diameter, outline_color, fill_color, thickness }) {
+  return {
+    tag: "circle",
+    attributes: {
+      cx,
+      cy,
+      r: diameter / 2,
+      fill: colour(fill_color),
+      stroke: colour(outline_color),
+      "stroke-width": thickness
+    }
+  };
+}
+function textShapes({ position: [x, y], text, font_size, text_color, background_color }) {
+  const label = {
+    tag: "text",
+    attributes: { x, y, fill: colour(text_color), "font-size": font_size, "font-family": LABEL_FONT },
+    text
+  };
+  if (background_color == null) return [label];
+  const background = {
+    tag: "rect",
+    attributes: {
+      x,
+      y: y - font_size,
+      width: text.length * font_size * LABEL_ADVANCE,
+      height: font_size * (1 + LABEL_DESCENT),
+      fill: colour(background_color)
+    }
+  };
+  return [background, label];
+}
+function pointList(points) {
+  return points.map(([x, y]) => `${x},${y}`).join(" ");
+}
+function segments(points) {
+  const pairs = [];
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const [[x1, y1], [x2, y2]] = [points[i], points[i + 1]];
+    pairs.push(`M${x1},${y1} L${x2},${y2}`);
+  }
+  return pairs.join(" ");
 }
 
 // js/camera/playback.js
@@ -9966,8 +10096,10 @@ var CameraPlayer = {
     this.playback = document.getElementById(`${this.el.id}-playback`);
     this.startMeter();
     this.showPlayback();
+    this.startOverlay();
   },
   destroyed() {
+    clearTimeout(this.expiry);
     clearInterval(this.meter);
     if (this.frameCallback != null) this.el.cancelVideoFrameCallback(this.frameCallback);
     this.player.destroyed.call(this);
@@ -9994,10 +10126,50 @@ var CameraPlayer = {
       this.showPlayback();
     }, 1e3);
   },
+  startOverlay() {
+    this.overlay = document.getElementById(`${this.el.id}-overlay`);
+    this.layers = /* @__PURE__ */ new Map();
+    this.hidden = this.readToggles();
+    this.handleEvent(`annotation-${this.el.id}`, (layer) => {
+      this.layers = applyLayer(this.layers, layer, performance.now());
+      this.drawOverlay();
+    });
+    this.overlay?.addEventListener("bb:annotation-toggle", () => {
+      this.hidden = this.readToggles();
+      this.drawOverlay();
+    });
+  },
+  readToggles() {
+    const camera = CSS.escape(this.el.dataset.camera);
+    return hiddenLayers(document.querySelectorAll(`[data-role=annotation-toggle][data-camera="${camera}"]`));
+  },
+  // Redrawn whole on every change: a layer is replaced whole by each message
+  // anyway, and there are only ever a handful of them.
+  drawOverlay() {
+    this.layers = expireLayers(this.layers, performance.now());
+    if (this.overlay == null) return;
+    const objectFit = getComputedStyle(this.el).objectFit;
+    const shapes = [...this.layers].filter(([name]) => !this.hidden.has(name)).map(([name, layer]) => buildShape(layerShape(layer, name, objectFit)));
+    this.overlay.replaceChildren(...shapes);
+    this.scheduleExpiry();
+  },
+  scheduleExpiry() {
+    clearTimeout(this.expiry);
+    const at = nextExpiry(this.layers);
+    if (at === Infinity) return;
+    this.expiry = setTimeout(() => this.drawOverlay(), Math.max(0, at - performance.now()));
+  },
   showPlayback() {
     if (this.playback) this.playback.textContent = describePlayback(this.pc.connectionState, this.fps);
   }
 };
+function buildShape({ tag, attributes, children = [], text }) {
+  const element = document.createElementNS(SVG_NS, tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  if (text != null) element.textContent = text;
+  element.append(...children.map(buildShape));
+  return element;
+}
 
 // js/drive/state.js
 var KEY_DIRECTIONS = {
@@ -31257,8 +31429,8 @@ function createBox(geometry) {
 function createCylinder(geometry) {
   const radius = geometry.radius || 0.05;
   const length = geometry.length || 0.1;
-  const segments = 32;
-  const geo = new CylinderGeometry(radius, radius, length, segments);
+  const segments2 = 32;
+  const geo = new CylinderGeometry(radius, radius, length, segments2);
   geo.rotateX(Math.PI / 2);
   return geo;
 }
@@ -31277,21 +31449,21 @@ function createMaterial(material) {
   const params = {
     side: DoubleSide
   };
-  const colour = material.colour || material.color;
-  if (colour) {
-    if (typeof colour === "string") {
-      params.color = new Color(colour);
-    } else if (colour.r !== void 0) {
-      params.color = new Color(colour.r, colour.g, colour.b);
-    } else if (colour.rgba) {
+  const colour2 = material.colour || material.color;
+  if (colour2) {
+    if (typeof colour2 === "string") {
+      params.color = new Color(colour2);
+    } else if (colour2.r !== void 0) {
+      params.color = new Color(colour2.r, colour2.g, colour2.b);
+    } else if (colour2.rgba) {
       params.color = new Color(
-        colour.rgba.r,
-        colour.rgba.g,
-        colour.rgba.b
+        colour2.rgba.r,
+        colour2.rgba.g,
+        colour2.rgba.b
       );
-      if (colour.rgba.a !== void 0 && colour.rgba.a < 1) {
+      if (colour2.rgba.a !== void 0 && colour2.rgba.a < 1) {
         params.transparent = true;
-        params.opacity = colour.rgba.a;
+        params.opacity = colour2.rgba.a;
       }
     }
   }

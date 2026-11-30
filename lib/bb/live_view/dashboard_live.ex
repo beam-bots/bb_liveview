@@ -215,7 +215,15 @@ defmodule BB.LiveView.DashboardLive do
     {:noreply, socket}
   end
 
+  # Estimators nested under a camera publish beneath its topic, which the
+  # `[:sensor]` subscription already covers - subscribing to each camera's
+  # topic as well would deliver every such message twice. The Cameras
+  # component decides what is beneath one of its cameras and drawable.
   def handle_info({:bb, path, %BB.Message{} = message}, socket) do
+    if match?([:sensor | _], path) and Keyword.has_key?(socket.assigns.tabs, :cameras) do
+      send_update(Cameras, id: "cameras", event: {:sensor_message, path, message})
+    end
+
     send_update(EventStream,
       id: "event_stream",
       event: {:new_message, path, message}

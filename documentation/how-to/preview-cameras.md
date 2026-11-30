@@ -157,6 +157,22 @@ has reported catching up — it has to, since watching is what makes it happen �
 and one you paused stays hidden even while the camera keeps capturing for
 others. Neither is forgotten when the camera list refreshes.
 
+## Annotations over the video
+
+An estimator nested under a camera — `bb_estimator_aruco`'s marker detector,
+say — publishes what it finds beneath the camera's topic. If its payload
+implements `bb_camera`'s `BB.Camera.Annotation` protocol, the dashboard draws
+it over the camera's preview, with no configuration and no knowledge of the
+payload. Each publishing path is one layer, named after the estimator, with a
+toggle under the video to hide or show it. Hiding is done in your browser
+only.
+
+Each message replaces its layer whole, an empty one clears it, and a layer
+disappears by itself once its lifetime has passed since the frame was
+captured. The overlay is not synchronised to the video frame by frame: it
+shows the latest result, which can be a frame or two ahead of or behind the
+picture.
+
 ## Try it without a camera
 
 The dev server in this repository declares `BB.Camera.Synthetic` — a real

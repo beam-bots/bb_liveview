@@ -47,15 +47,17 @@ Seven LiveComponents, each handling a specific concern:
 - `hooks/visualisation.js` - Three.js integration hook
 - `hooks/camera_player.js` - camera previews: `bb_camera_webrtc`'s player plus session tagging, ICE servers, latency and frame-rate display
 - `camera/playback.js` - the camera player's browser-free helpers
+- `camera/annotations.js` - the annotation overlay's browser-free helpers:
+  layer state, expiry, and primitives to SVG shapes
 - `visualisation/` - Three.js scene builder and robot model
 
 ### Cameras (`lib/bb/live_view/camera.ex`)
 
 `BB.LiveView.Camera` is the whole camera surface: the behaviour the dashboard
 consumes (`available?/0`, `discover/1`, `webrtc_available?/0`, `watch/3`,
-`signal/2`, `unwatch/1`, `stream_message?/1`, `stream_event/2`), the
-functions built on it, and the seam (`config :bb_liveview, :camera`) that
-decides who implements it. `BB.LiveView.Camera.BBCamera` reaches the real
+`signal/2`, `unwatch/1`, `stream_message?/1`, `stream_event/2`,
+`annotation/1`), the functions built on it, and the seam
+(`config :bb_liveview, :camera`) that decides who implements it. `BB.LiveView.Camera.BBCamera` reaches the real
 `bb_camera` and `bb_camera_webrtc` through `Module.concat/1` behind
 `Code.ensure_loaded?/1`, which is what keeps both packages optional.
 
@@ -75,6 +77,19 @@ session that is part of the `<video>` id, so a re-watch replaces the element
 and the `CameraPlayer` hook with it. A stream that ends after signalling is
 re-watched at once; one that ends before is retried with `send_update_after`.
 See `documentation/how-to/preview-cameras.md`.
+
+Annotations ride on the `[:sensor]` subscription the dashboard already has —
+a second subscription per camera topic would deliver every message twice.
+`DashboardLive` forwards sensor messages to the Cameras component, which
+takes those published strictly beneath a watched camera's topic whose payload
+`Camera.annotation/1` describes (via `BB.Camera.Annotation.impl_for/1`), and
+pushes each as `annotation-<video id>`: one layer per path, replaced whole,
+with `ttl` computed on the server from the envelope's `monotonic_time`
+because the browser can't read the BEAM's clock. The hook draws layers into
+an SVG overlay (`<video id>-overlay`, `phx-update="ignore"`) whose
+`preserveAspectRatio` follows the video's `object-fit`. Layer toggles are
+server-rendered buttons whose `aria-pressed` is flipped by `JS` commands, so
+hiding never reaches the server.
 
 `BB.LiveView.SyntheticCamera` (in `test/support`) implements the same seam
 with no camera and no WebRTC: it reports each watch to the test, and the test

@@ -17,11 +17,22 @@ defmodule BB.LiveView.Camera.BBCamera do
 
   @behaviour BB.LiveView.Camera
 
+  alias BB.Robot.Units
+
   @typedoc """
   A stream: what `BB.Camera.WebRTC.unwatch/3` needs, and the signalling
   channel this process is the browser's peer on.
   """
   @type watch :: %{robot: module, camera: atom, ref: reference, signaling: struct}
+
+  # A `bb_camera` that predates annotations has no protocol to ask, so it is
+  # checked for on its own rather than assumed from `available?/0`.
+  @impl BB.LiveView.Camera
+  def annotation(payload) do
+    if Code.ensure_loaded?(annotation_protocol()) and annotation_protocol().impl_for(payload) do
+      payload |> annotation_protocol().layer() |> describe_layer()
+    end
+  end
 
   @impl BB.LiveView.Camera
   def available? do
@@ -93,7 +104,35 @@ defmodule BB.LiveView.Camera.BBCamera do
   # `bb_camera_webrtc` are undefined — which they are, here, and are allowed
   # to be: that is the whole point of an optional dependency. `available?/0`
   # and `webrtc_available?/0` decide whether these are safe to call.
+  defp annotation_protocol, do: Module.concat([:BB, :Camera, :Annotation])
   defp camera, do: Module.concat([:BB, :Camera])
   defp signaling, do: Module.concat([:Membrane, :WebRTC, :Signaling])
   defp web_rtc, do: Module.concat([:BB, :Camera, :WebRTC])
+
+  defp describe_layer(layer) do
+    %{
+      width: layer.width,
+      height: layer.height,
+      lifetime: lifetime(layer.lifetime),
+      primitives: Enum.map(layer.primitives, &describe_primitive/1)
+    }
+  end
+
+  # The kind is the primitive's own name - `Points`, `Circle` or `Text` - which
+  # spares matching on structs that may not exist when this is compiled.
+  defp describe_primitive(%module{} = primitive) do
+    kind = module |> Module.split() |> List.last() |> Macro.underscore()
+
+    primitive
+    |> Map.from_struct()
+    |> Map.new(fn {key, value} -> {Atom.to_string(key), plain(value)} end)
+    |> Map.put("kind", kind)
+  end
+
+  defp lifetime(:infinity), do: :infinity
+  defp lifetime(duration), do: Units.to_nanoseconds(duration)
+
+  defp plain({x, y}), do: [x, y]
+  defp plain(list) when is_list(list), do: Enum.map(list, &plain/1)
+  defp plain(value), do: value
 end

@@ -13,7 +13,6 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
 
   alias BB.LiveView.EventStreamHostLive
   alias BB.Message
-  alias BB.Message.Sensor.Image
 
   # Longer than any test, so nothing flushes until a test says so.
   @flush_interval_ms :timer.hours(1)
@@ -21,6 +20,11 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
   defmodule Note do
     @moduledoc false
     defstruct [:text]
+  end
+
+  defmodule Pixels do
+    @moduledoc false
+    defstruct [:width, :height, :data]
   end
 
   defp mount_host(conn) do
@@ -57,20 +61,16 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
   test "summarises raw image data by size instead of rendering it", %{conn: conn} do
     {:ok, view, _html} = mount_host(conn)
 
-    {:ok, message} =
-      Image.new(:camera,
-        width: 160,
-        height: 120,
-        encoding: :rgb8,
-        step: 480,
-        data: :crypto.strong_rand_bytes(57_600)
-      )
+    message = %Message{
+      wall_time: System.os_time(:nanosecond),
+      payload: %Pixels{width: 160, height: 120, data: :crypto.strong_rand_bytes(57_600)}
+    }
 
     html = show(view, [:sensor, :camera], message)
 
     assert String.valid?(html)
     assert field_value(view, "data") == "<<57600 bytes>>"
-    assert field_value(view, "encoding") == "rgb8"
+    assert field_value(view, "width") == "160"
   end
 
   test "summarises short non-printable binaries", %{conn: conn} do

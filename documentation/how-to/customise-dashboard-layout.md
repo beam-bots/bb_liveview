@@ -116,8 +116,9 @@ end
 ```
 
 The components still need the dashboard's JavaScript and CSS, which it
-loads from `/__bb_assets__/`. Serve them from your endpoint, before
-`Plug.Session`:
+loads from `/__bb_assets__/`. If you installed with
+`mix igniter.install bb_liveview`, your endpoint already serves them.
+Otherwise add this to your endpoint, before `Plug.Session`:
 
 ```elixir
 # lib/my_app_web/endpoint.ex

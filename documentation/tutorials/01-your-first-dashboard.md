@@ -47,7 +47,7 @@ Your router now contains:
 scope "/" do
   pipe_through [:browser]
   import BB.LiveView.Router
-  bb_dashboard("/robot", robot: MyApp.Robot)
+  bb_dashboard "/robot", robot: MyApp.Robot
 end
 ```
 
@@ -71,14 +71,12 @@ dashboard in one command:
 ```bash
 mix igniter.new my_app --install bb,bb_liveview --auto-phoenix --backend binary --yes
 cd my_app
-mix deps.get
 ```
 
 `--auto-phoenix` sets up a minimal Phoenix application and mounts the
 dashboard at `/`, so visit `http://localhost:4000/` instead of `/robot` in
 Step 3. `--backend binary` answers `bb`'s question about which Nx backend to
-use. The `mix deps.get` fetches Phoenix's dependencies, which the installer
-adds but doesn't fetch.
+use.
 
 ### Without Igniter
 

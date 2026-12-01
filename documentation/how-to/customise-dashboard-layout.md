@@ -113,20 +113,23 @@ scope "/", MyAppWeb do
   pipe_through :browser
   live "/robot", RobotLive
 end
-
-# Still need asset routes for JS/CSS
-import BB.LiveView.Router
-scope "/" do
-  bb_dashboard "/__bb_dashboard__", MyRobot  # Hidden route just for assets
-end
 ```
 
-Alternatively, serve assets manually by adding the static plug:
+The components still need the dashboard's JavaScript and CSS, which it
+loads from `/__bb_assets__/`. Serve them from your endpoint, before
+`Plug.Session`:
 
 ```elixir
 # lib/my_app_web/endpoint.ex
-plug BB.LiveView.Plugs.Static
+plug Plug.Static,
+  at: "/__bb_assets__",
+  from: {:bb_liveview, "priv/static"},
+  gzip: false
 ```
+
+Don't plug `BB.LiveView.Plugs.Static` into the endpoint: it takes the file
+name from a route parameter, so outside the dashboard's own route it answers
+every request with a 404.
 
 ## Step 3: Handle Component Events
 

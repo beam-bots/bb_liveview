@@ -54,14 +54,28 @@ defmodule MyAppWeb.Router do
 
   scope "/" do
     pipe_through :browser
-    bb_dashboard "/robot", MyRobot
+    bb_dashboard "/robot", robot: MyRobot
   end
 end
 ```
 
-The `bb_dashboard/2` macro generates:
-- Asset routes at `/__bb_assets__/*`
-- LiveView route at your specified path
+The `bb_dashboard/2` macro generates the LiveView route at the path you
+give it.
+
+The dashboard loads its JavaScript and CSS from `/__bb_assets__/`, so serve
+those from your endpoint, before `Plug.Session`:
+
+```elixir
+# lib/my_app_web/endpoint.ex
+plug Plug.Static,
+  at: "/__bb_assets__",
+  from: {:bb_liveview, "priv/static"},
+  gzip: false
+```
+
+Serving them from the endpoint keeps them out of the router's `:browser`
+pipeline, whose `protect_from_forgery` refuses to serve JavaScript to a
+`<script>` tag. `mix igniter.install bb_liveview` adds this plug for you.
 
 ## Step 3: Start the Robot
 

@@ -17,8 +17,16 @@ BB.LiveView is a Phoenix LiveView dashboard library for Beam Bots robots. It pro
 ### Router (`lib/bb/live_view/router.ex`)
 
 Provides `bb_dashboard/2` macro that generates:
-- Asset routes at `/__bb_assets__/*`
+- An asset route at `<path>/__bb_assets__/:file`
 - LiveView route with robot module in session
+
+The layout always requests assets from `/__bb_assets__/` at the site root, so
+the generated asset route only answers when the dashboard is mounted at `/`,
+and even then the `:browser` pipeline's `protect_from_forgery` refuses
+`dashboard.js` to a `<script>` tag. Applications serve the assets with
+`Plug.Static` in the endpoint instead, as the installer and `dev/` do.
+`BB.LiveView.Plugs.Static` reads the file from a route parameter, so it
+can't be plugged into an endpoint.
 
 ### Dashboard (`lib/bb/live_view/dashboard_live.ex`)
 

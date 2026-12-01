@@ -22,90 +22,96 @@ A browser-based dashboard that provides:
 
 - A Phoenix application
 - A BB robot module (see [First Robot](https://hexdocs.pm/bb/01-first-robot.html))
-- Basic familiarity with Phoenix routing
+- The `igniter_new` archive: `mix archive.install hex igniter_new`
 
-## Step 1: Add the Dependency
+## Step 1: Install the Dashboard
 
-Add `bb_liveview` to your `mix.exs`:
+From your Phoenix application's directory, run:
 
-```elixir
-defp deps do
-  [
-    {:bb, "~> 0.12"},
-    {:bb_liveview, "~> 0.1"},
-    # ... other deps
-  ]
-end
+```bash
+mix igniter.install bb_liveview --path /robot
 ```
 
-Run `mix deps.get`.
+The installer:
 
-## Step 2: Configure the Router
+- adds `bb_liveview` to your dependencies and its formatter rules to
+  `.formatter.exs`
+- mounts the dashboard in your router at `/robot`, in a scope that uses the
+  `:browser` pipeline
+- adds a `Plug.Static` to your endpoint that serves the dashboard's
+  JavaScript and CSS from `/__bb_assets__/`
 
-Import the router helpers and mount the dashboard at a path:
+Your router now contains:
 
 ```elixir
-# lib/my_app_web/router.ex
-defmodule MyAppWeb.Router do
-  use MyAppWeb, :router
+scope "/" do
+  pipe_through [:browser]
   import BB.LiveView.Router
-
-  # ... existing pipelines ...
-
-  scope "/" do
-    pipe_through :browser
-    bb_dashboard "/robot", robot: MyRobot
-  end
+  bb_dashboard("/robot", robot: MyApp.Robot)
 end
 ```
 
-The `bb_dashboard/2` macro generates the LiveView route at the path you
-give it.
+The dashboard shows `MyApp.Robot`, where `MyApp` is your application's
+module prefix. If your robot has another name, pass it with `--robot`:
 
-The dashboard loads its JavaScript and CSS from `/__bb_assets__/`. If you
-installed with `mix igniter.install bb_liveview`, your endpoint already
-serves them. Otherwise add this to your endpoint, before `Plug.Session`:
-
-```elixir
-# lib/my_app_web/endpoint.ex
-plug Plug.Static,
-  at: "/__bb_assets__",
-  from: {:bb_liveview, "priv/static"},
-  gzip: false
+```bash
+mix igniter.install bb_liveview --path /robot --robot MyApp.Arm
 ```
+
+Without `--path`, the dashboard is mounted at `/`.
 
 [How the dashboard's assets are served](how-dashboard-assets-are-served.html)
-explains why this belongs in the endpoint rather than the router.
+explains why the assets are served from the endpoint rather than the router.
 
-## Step 3: Start the Robot
+### Starting from nothing
 
-Ensure your robot starts with your application. In your application supervisor:
+If you don't have a Phoenix application yet, create one with a robot and the
+dashboard in one command:
+
+```bash
+mix igniter.new my_app --install bb,bb_liveview --auto-phoenix --backend binary --yes
+cd my_app
+mix deps.get
+```
+
+`--auto-phoenix` sets up a minimal Phoenix application and mounts the
+dashboard at `/`, so visit `http://localhost:4000/` instead of `/robot` in
+Step 3. `--backend binary` answers `bb`'s question about which Nx backend to
+use. The `mix deps.get` fetches Phoenix's dependencies, which the installer
+adds but doesn't fetch.
+
+### Without Igniter
+
+The README's [Quick Start](readme.html#quick-start) lists the same changes
+to make by hand.
+
+## Step 2: Start the Robot
+
+The robot must run alongside your endpoint. If you created it with
+`mix igniter.install bb`, it already starts with your application:
 
 ```elixir
 # lib/my_app/application.ex
-defmodule MyApp.Application do
-  use Application
-
-  def start(_type, _args) do
-    children = [
-      # Start robot in simulation mode (or without :simulation for real hardware)
-      {BB.Supervisor, {MyRobot, simulation: :kinematic}},
-      MyAppWeb.Endpoint,
-      # ... other children
-    ]
-
-    opts = [strategy: :one_for_one, name: MyApp.Supervisor]
-    Supervisor.start_link(children, opts)
-  end
-end
+children = [
+  # ...
+  MyAppWeb.Endpoint,
+  {MyApp.Robot, robot_opts()}
+]
 ```
 
-## Step 4: View the Dashboard
+`robot_opts/0` starts the robot in kinematic simulation when the `SIMULATE`
+environment variable is set. Otherwise it reads its options from your
+application's config.
 
-Start your Phoenix server:
+If you wrote the robot yourself, add `{MyApp.Robot, simulation: :kinematic}`
+to your application's children.
+
+## Step 3: View the Dashboard
+
+Start your Phoenix server with the robot in simulation:
 
 ```bash
-mix phx.server
+SIMULATE=1 mix phx.server
 ```
 
 Navigate to `http://localhost:4000/robot` in your browser.
@@ -119,7 +125,7 @@ You'll see the dashboard with all components:
 - **Commands** (bottom) - Forms for executing commands
 - **Parameters** (bottom right) - Runtime parameter editor
 
-## Step 5: Interact with the Robot
+## Step 4: Interact with the Robot
 
 ### Arm the Robot
 
@@ -196,7 +202,7 @@ In simulation mode (`simulation: :kinematic`):
 - Safety system still requires arming
 
 For real hardware:
-- Remove the `:simulation` option
+- Start the server without `SIMULATE`, or remove the `:simulation` option
 - Ensure hardware drivers (controllers, actuators) are properly configured
 - The dashboard works identically
 

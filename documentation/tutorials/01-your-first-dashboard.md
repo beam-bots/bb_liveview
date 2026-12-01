@@ -75,8 +75,8 @@ cd my_app
 
 `--auto-phoenix` sets up a minimal Phoenix application and mounts the
 dashboard at `/`, so visit `http://localhost:4000/` instead of `/robot` in
-Step 3. `--backend binary` answers `bb`'s question about which Nx backend to
-use.
+Step 3. `--backend binary` uses Nx's pure Elixir backend. It skips EXLA's
+download and native compile, which the dashboard doesn't need.
 
 ### Without Igniter
 

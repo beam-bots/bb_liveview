@@ -178,10 +178,14 @@ if Code.ensure_loaded?(Igniter) do
       Mix.shell().yes?("bb_liveview needs a Phoenix application. Set up a minimal one now?")
     end
 
+    # Igniter only fetches dependencies before queued tasks, and the
+    # `phx.install.*` tasks add Phoenix's dependencies without queueing any,
+    # so without this `mix phx.server` fails straight after installing.
     defp bootstrap_phoenix_then_mount(igniter, path, robot_module) do
       igniter
       |> compose_phoenix_subtasks()
       |> mount_after_bootstrap(path, robot_module)
+      |> Igniter.add_task("deps.get")
     end
 
     defp compose_phoenix_subtasks(igniter) do

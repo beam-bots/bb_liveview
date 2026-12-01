@@ -175,6 +175,14 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
       refute mix_exs =~ ":phoenix_live_dashboard"
     end
 
+    test "--auto-phoenix fetches the dependencies Phoenix adds" do
+      test_project()
+      |> Igniter.compose_task("bb.install")
+      |> apply_igniter!()
+      |> Igniter.compose_task("bb_liveview.install", ["--auto-phoenix"])
+      |> assert_has_task("deps.get", [])
+    end
+
     test "--auto-phoenix mounts the dashboard in the generated router" do
       igniter =
         test_project()
@@ -190,6 +198,21 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
 
       assert router =~ "import BB.LiveView.Router"
       assert router =~ "bb_dashboard"
+    end
+  end
+
+  describe "formatter" do
+    # Igniter formats the router with the rules `import_deps` pulls from the
+    # installed package, so these have to ship with it for
+    # `bb_dashboard` to be written without parentheses.
+    test "exports bb_dashboard as a local without parens" do
+      {formatter, _binding} = Code.eval_file(".formatter.exs")
+
+      assert {:bb_dashboard, 2} in formatter[:export][:locals_without_parens]
+    end
+
+    test "ships .formatter.exs in the Hex package" do
+      assert ".formatter.exs" in Mix.Project.config()[:package][:files]
     end
   end
 

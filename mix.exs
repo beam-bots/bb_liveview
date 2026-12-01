@@ -58,6 +58,7 @@ defmodule BB.LiveView.MixProject do
         "Sponsor" => "https://github.com/sponsors/jimsynz"
       },
       files: ~w(
+        .formatter.exs
         lib
         priv/static
         mix.exs

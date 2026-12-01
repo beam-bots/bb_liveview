@@ -79,7 +79,8 @@ defmodule BB.LiveView.MixProject do
         |> Enum.concat(Path.wildcard("documentation/**/*.{md,livemd,cheatmd}")),
       groups_for_extras: [
         Tutorials: ~r/tutorials\//,
-        "How-to Guides": ~r/how-to\//
+        "How-to Guides": ~r/how-to\//,
+        Explanation: ~r/topics\//
       ],
       source_ref: "main",
       source_url: "https://github.com/beam-bots/bb_liveview"

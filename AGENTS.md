@@ -20,13 +20,14 @@ Provides `bb_dashboard/2` macro that generates:
 - An asset route at `<path>/__bb_assets__/:file`
 - LiveView route with robot module in session
 
-The layout always requests assets from `/__bb_assets__/` at the site root, so
-the generated asset route only answers when the dashboard is mounted at `/`,
-and even then the `:browser` pipeline's `protect_from_forgery` refuses
-`dashboard.js` to a `<script>` tag. Applications serve the assets with
-`Plug.Static` in the endpoint instead, as the installer and `dev/` do.
-`BB.LiveView.Plugs.Static` reads the file from a route parameter, so it
-can't be plugged into an endpoint.
+The layout requests assets from `/__bb_assets__/` at the site root. The
+generated asset route matches those requests only when the dashboard is
+mounted at `/`. Even there, `protect_from_forgery` in the `:browser`
+pipeline blocks `dashboard.js` from loading in a `<script>` tag. Serve
+assets through `Plug.Static` in the endpoint, as the installer and `dev/`
+do. `BB.LiveView.Plugs.Static` reads the file from a route parameter, so it
+can't be plugged into an endpoint. `documentation/topics/` explains this
+for users.
 
 ### Dashboard (`lib/bb/live_view/dashboard_live.ex`)
 

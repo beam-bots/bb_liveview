@@ -62,8 +62,9 @@ end
 The `bb_dashboard/2` macro generates the LiveView route at the path you
 give it.
 
-The dashboard loads its JavaScript and CSS from `/__bb_assets__/`, so serve
-those from your endpoint, before `Plug.Session`:
+The dashboard loads its JavaScript and CSS from `/__bb_assets__/`. If you
+installed with `mix igniter.install bb_liveview`, your endpoint already
+serves them. Otherwise add this to your endpoint, before `Plug.Session`:
 
 ```elixir
 # lib/my_app_web/endpoint.ex
@@ -73,9 +74,8 @@ plug Plug.Static,
   gzip: false
 ```
 
-Serving them from the endpoint keeps them out of the router's `:browser`
-pipeline, whose `protect_from_forgery` refuses to serve JavaScript to a
-`<script>` tag. `mix igniter.install bb_liveview` adds this plug for you.
+[How the dashboard's assets are served](how-dashboard-assets-are-served.html)
+explains why this belongs in the endpoint rather than the router.
 
 ## Step 3: Start the Robot
 

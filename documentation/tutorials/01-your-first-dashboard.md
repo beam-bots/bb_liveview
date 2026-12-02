@@ -69,14 +69,13 @@ If you don't have a Phoenix application yet, create one with a robot and the
 dashboard in one command:
 
 ```bash
-mix igniter.new my_app --install bb,bb_liveview --auto-phoenix --backend binary --yes
+mix igniter.new my_app --install bb,bb_liveview --auto-phoenix --yes
 cd my_app
 ```
 
 `--auto-phoenix` sets up a minimal Phoenix application and mounts the
 dashboard at `/`, so visit `http://localhost:4000/` instead of `/robot` in
-Step 3. `--backend binary` uses Nx's pure Elixir backend. It skips EXLA's
-download and native compile, which the dashboard doesn't need.
+Step 3.
 
 ### Without Igniter
 

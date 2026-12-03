@@ -20,7 +20,11 @@ defmodule BB.LiveView.JointRobot.EffortOnlyActuator do
   def disarm(_opts), do: :ok
 
   @impl BB.Actuator
-  def init(opts), do: {:ok, %{bb: Keyword.fetch!(opts, :bb)}}
+  def init(opts) do
+    bb = Keyword.fetch!(opts, :bb)
+    BB.Safety.register(__MODULE__, robot: bb.robot, path: bb.path)
+    {:ok, %{bb: bb}}
+  end
 
   @impl BB.Actuator
   def handle_command(_message, state), do: {:noreply, state}
@@ -69,6 +73,7 @@ defmodule BB.LiveView.JointRobot.GatedActuator do
   @impl BB.Actuator
   def init(opts) do
     bb = Keyword.fetch!(opts, :bb)
+    BB.Safety.register(__MODULE__, robot: bb.robot, path: bb.path)
     {:ok, %{recipient: :persistent_term.get({__MODULE__, bb.robot})}}
   end
 

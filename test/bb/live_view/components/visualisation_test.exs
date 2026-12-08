@@ -74,6 +74,25 @@ defmodule BB.LiveView.Components.VisualisationTest do
       assert x == 0.5
       assert w == 1.0
     end
+
+    test "a position update leaves the hook's children to the client", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/planar_robot")
+
+      {:ok, message} =
+        Message.new(JointState, :simulated,
+          names: [:ground],
+          positions: [Transform2D.new(0.5, 0.0, 0.0)]
+        )
+
+      BB.publish(PlanarRobot, [:sensor, :simulated], message)
+
+      assert_push_event(view, "positions_updated", _, 500)
+
+      document = view |> render() |> Floki.parse_document!()
+
+      assert Floki.attribute(document, ".bb-visualisation", "phx-update") == ["ignore"]
+      assert pose(rendered_positions(view)["ground"]) == {0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0}
+    end
   end
 
   defp set_ground(configuration) do

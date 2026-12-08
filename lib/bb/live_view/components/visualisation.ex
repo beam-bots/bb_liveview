@@ -95,6 +95,7 @@ defmodule BB.LiveView.Components.Visualisation do
       id={@id}
       class="bb-visualisation"
       phx-hook="Visualisation"
+      phx-update="ignore"
       data-topology={Jason.encode!(@topology || %{})}
       data-positions={Jason.encode!(@positions || %{})}
       data-robot-name={@robot_name}

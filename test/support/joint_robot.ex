@@ -91,8 +91,9 @@ end
 
 defmodule BB.LiveView.JointRobot do
   @moduledoc """
-  A robot with a driven joint per way a slider command can fail, for exercising
-  the joint control sliders.
+  A robot with a driven joint per way a slider command can fail, plus an
+  undriven joint and a joint that mimics it, for exercising the joint control
+  sliders.
   """
   use BB
 
@@ -152,7 +153,35 @@ defmodule BB.LiveView.JointRobot do
                   {BB.Sensor.OpenLoopPositionEstimator, actuator: :ignored_motor}
                 )
 
-                link(:hand_link)
+                link :hand_link do
+                  joint :thumb do
+                    type(:revolute)
+
+                    limit do
+                      lower(~u(-90 degree))
+                      upper(~u(90 degree))
+                      effort(~u(10 newton_meter))
+                      velocity(~u(180 degree_per_second))
+                    end
+
+                    link(:thumb_link)
+                  end
+
+                  joint :finger do
+                    type(:revolute)
+
+                    limit do
+                      lower(~u(-90 degree))
+                      upper(~u(90 degree))
+                      effort(~u(10 newton_meter))
+                      velocity(~u(180 degree_per_second))
+                    end
+
+                    sensor(:mimic, {BB.Sensor.Mimic, source: :thumb, multiplier: -1.0})
+
+                    link(:finger_link)
+                  end
+                end
               end
             end
           end

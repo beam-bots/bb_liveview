@@ -75,5 +75,22 @@ defmodule BB.LiveView.Components.JointControlTest do
 
       assert html =~ "was not delivered"
     end
+
+    test "a simulated joint drives the joints that mimic it", %{conn: conn} do
+      BB.subscribe(BB.LiveView.JointRobot, [:sensor],
+        message_types: [BB.Message.Sensor.JointState]
+      )
+
+      {:ok, view, _html} = live(conn, "/joint_robot")
+
+      view
+      |> element("#bb-set-position-thumb")
+      |> render_change(%{"joint" => "thumb", "value" => "0.5"})
+
+      assert_receive {:bb, _path,
+                      %BB.Message{payload: %{names: [:finger], positions: [position]}}}
+
+      assert_in_delta position, -0.5, 1.0e-9
+    end
   end
 end

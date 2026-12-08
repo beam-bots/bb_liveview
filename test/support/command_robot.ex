@@ -20,7 +20,8 @@ end
 
 defmodule BB.LiveView.CommandRobot do
   @moduledoc """
-  A minimal robot exposing a single continuous command, for dashboard tests.
+  A minimal robot exposing a single continuous command in a category, for
+  dashboard tests.
   """
   use BB
 
@@ -29,9 +30,14 @@ defmodule BB.LiveView.CommandRobot do
   end
 
   commands do
+    category :motion do
+      concurrency_limit(1)
+    end
+
     command :run_forever do
       handler(BB.LiveView.CommandRobot.RunForever)
       allowed_states([:disarmed])
+      category(:motion)
     end
   end
 

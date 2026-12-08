@@ -247,7 +247,8 @@ defmodule BB.LiveView.Components.JointControl do
         efforts: [0.0]
       )
 
-    BB.publish(socket.assigns.robot_module, [:sensor, :simulated], msg)
+    {:ok, joint_path} = BB.Robot.path_to(socket.assigns.robot_struct, joint_name)
+    BB.publish(socket.assigns.robot_module, [:sensor | joint_path], msg)
 
     assign(socket, :joints, updated_joints)
   end

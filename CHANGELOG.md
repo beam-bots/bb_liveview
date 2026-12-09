@@ -11,6 +11,19 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v0.6.2](https://github.com/beam-bots/bb_liveview/compare/v0.6.1...v0.6.2) (2026-12-09)
+
+
+
+
+### Bug Fixes:
+
+* skip command categories when listing a robot's commands (#219) by James Harton
+
+* publish simulated joint states on the joint's own sensor topic (#218) by James Harton
+
+* keep the 3D view's canvas when a joint moves (#217) by James Harton
+
 ## [v0.6.1](https://github.com/beam-bots/bb_liveview/compare/v0.6.0...v0.6.1) (2026-12-08)
 
 

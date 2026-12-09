@@ -35,7 +35,7 @@ Add `bb_liveview` to your dependencies in `mix.exs`:
 ```elixir
 def deps do
   [
-    {:bb_liveview, "~> 0.6.1"}
+    {:bb_liveview, "~> 0.6.2"}
   ]
 end
 ```

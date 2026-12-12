@@ -25,7 +25,43 @@ defmodule BB.LiveView.Components.VisualisationTest do
     test "has visualisation hook attached", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has("[phx-hook=Visualisation]")
+      |> assert_has("[data-role=visualisation-canvas][phx-hook=Visualisation]")
+    end
+
+    test "renders its own panel header", %{conn: conn} do
+      conn
+      |> visit("/robot")
+      |> assert_has("[data-panel=operate-visualisation] .bb-panel-title", text: "3D view")
+    end
+
+    test "the reset button resets the view in the browser", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/robot")
+
+      [click] =
+        view
+        |> render()
+        |> Floki.parse_document!()
+        |> Floki.attribute("[data-role=visualisation-reset]", "phx-click")
+
+      assert [
+               [
+                 "dispatch",
+                 %{"event" => "bb:reset-view", "to" => "#operate-visualisation-canvas"}
+               ]
+             ] =
+               Jason.decode!(click)
+    end
+
+    test "the hook's element is left to the client", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/robot")
+
+      document = view |> render() |> Floki.parse_document!()
+
+      assert Floki.attribute(document, "[phx-hook=Visualisation]", "phx-update") == ["ignore"]
+
+      assert Floki.attribute(document, "[phx-hook=Visualisation]", "id") == [
+               "operate-visualisation-canvas"
+             ]
     end
   end
 

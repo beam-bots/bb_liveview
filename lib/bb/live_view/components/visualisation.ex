@@ -18,14 +18,15 @@ defmodule BB.LiveView.Components.Visualisation do
   alias BB.Math.Transform2D
   alias BB.Math.Vec3
   alias BB.Robot.Runtime, as: RobotRuntime
+  alias Phoenix.LiveView.JS
 
   @impl Phoenix.LiveComponent
   def mount(socket) do
     {:ok,
      assign(socket,
+       title: "3D view",
        topology: nil,
-       positions: %{},
-       robot_name: "Robot"
+       positions: %{}
      )}
   end
 
@@ -60,14 +61,12 @@ defmodule BB.LiveView.Components.Visualisation do
   defp initialize_for_robot(socket, robot_module) do
     case load_robot_data(robot_module) do
       {:ok, robot_struct, positions} ->
-        robot_name = get_robot_name(robot_module)
         topology = serialize_topology(robot_struct)
 
         socket
         |> assign(:robot_module, robot_module)
         |> assign(:topology, topology)
         |> assign(:positions, serialize_positions(positions, topology))
-        |> assign(:robot_name, robot_name)
 
       :error ->
         assign(socket, :robot_module, robot_module)
@@ -91,17 +90,35 @@ defmodule BB.LiveView.Components.Visualisation do
   @impl Phoenix.LiveComponent
   def render(assigns) do
     ~H"""
-    <div
-      id={@id}
-      class="bb-visualisation"
-      phx-hook="Visualisation"
-      phx-update="ignore"
-      data-topology={Jason.encode!(@topology || %{})}
-      data-positions={Jason.encode!(@positions || %{})}
-      data-robot-name={@robot_name}
-    >
-      <div :if={@topology == nil} class="bb-empty-state">
-        <p class="bb-empty-state-message">Loading visualisation...</p>
+    <div id={@id} class="bb-visualisation-panel" data-role="visualisation">
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@title}</h2>
+        <div class="bb-panel-actions">
+          <button
+            type="button"
+            class="bb-button bb-button-outline bb-button-small"
+            data-role="visualisation-reset"
+            title="Reset the camera to its starting view"
+            phx-click={JS.dispatch("bb:reset-view", to: "##{@id}-canvas")}
+          >
+            Reset view
+          </button>
+        </div>
+      </div>
+      <div class="bb-panel-body bb-visualisation-body">
+        <div
+          id={"#{@id}-canvas"}
+          class="bb-visualisation"
+          data-role="visualisation-canvas"
+          phx-hook="Visualisation"
+          phx-update="ignore"
+          data-topology={Jason.encode!(@topology || %{})}
+          data-positions={Jason.encode!(@positions || %{})}
+        >
+          <div :if={@topology == nil} class="bb-empty-state">
+            <p class="bb-empty-state-message">Loading visualisation…</p>
+          </div>
+        </div>
       </div>
     </div>
     """
@@ -282,12 +299,6 @@ defmodule BB.LiveView.Components.Visualisation do
       xyz: %{x: x, y: y, z: z},
       quat: %{x: qx, y: qy, z: qz, w: qw}
     }
-  end
-
-  defp get_robot_name(robot_module) do
-    robot_module
-    |> Module.split()
-    |> List.last()
   end
 
   defp valid_robot?(robot_module) when is_atom(robot_module) do

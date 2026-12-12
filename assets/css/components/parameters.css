@@ -1,0 +1,210 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* ========================================
+   Parameters Component
+   ======================================== */
+
+.bb-parameters {
+  width: 100%;
+}
+
+.bb-param-tabs {
+  display: flex;
+  background: var(--bb-background);
+  border-bottom: 1px solid var(--bb-border);
+  overflow-x: auto;
+  gap: 0;
+}
+
+.bb-param-tab {
+  padding: 0.625rem 1rem;
+  border: none;
+  background: transparent;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  color: var(--bb-muted);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-family: var(--bb-font-family);
+}
+
+.bb-param-tab:hover {
+  background: var(--bb-hover);
+}
+
+.bb-param-tab.active {
+  color: var(--bb-primary);
+  border-bottom-color: var(--bb-primary);
+  font-weight: 500;
+}
+
+.bb-remote-badge {
+  font-size: 0.5625rem;
+  background: #e3f2fd;
+  color: #1565c0;
+  padding: 0.125rem 0.3125rem;
+  border-radius: 3px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.bb-param-content {
+  padding: 1rem;
+  max-height: 400px;
+  overflow-y: auto;
+}
+
+.bb-param-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bb-param-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0.75rem;
+  background: var(--bb-surface);
+  border: 1px solid var(--bb-border);
+  border-radius: var(--bb-radius);
+}
+
+.bb-param-row:hover {
+  border-color: var(--bb-border-hover);
+}
+
+.bb-param-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.bb-param-name {
+  font-weight: 500;
+  font-size: 0.8125rem;
+  color: var(--bb-text);
+}
+
+.bb-param-doc {
+  font-size: 0.6875rem;
+  color: var(--bb-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bb-param-input {
+  flex-shrink: 0;
+  margin-left: 1rem;
+}
+
+.bb-param-input .bb-input {
+  width: 7.5rem;
+}
+
+.bb-param-input input[type="number"].bb-input {
+  width: 5rem;
+}
+
+.bb-param-input form {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bb-slider-input {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bb-slider-input input[type="range"] {
+  width: 6.25rem;
+}
+
+.bb-slider-input input[type="number"] {
+  width: 4.375rem;
+}
+
+.bb-number-input {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.bb-unit-label {
+  font-size: 0.6875rem;
+  color: var(--bb-muted);
+}
+
+.bb-atom-input {
+  font-family: ui-monospace, monospace;
+}
+
+.bb-toggle {
+  position: relative;
+  display: inline-block;
+  width: 2.75rem;
+  height: 1.5rem;
+}
+
+.bb-toggle input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.bb-toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: #ccc;
+  transition: 0.3s;
+  border-radius: 1.5rem;
+}
+
+.bb-toggle-slider:before {
+  position: absolute;
+  content: "";
+  height: 1.125rem;
+  width: 1.125rem;
+  left: 0.1875rem;
+  bottom: 0.1875rem;
+  background-color: white;
+  transition: 0.3s;
+  border-radius: 50%;
+}
+
+.bb-toggle input:checked + .bb-toggle-slider {
+  background-color: var(--bb-primary);
+}
+
+.bb-toggle input:checked + .bb-toggle-slider:before {
+  transform: translateX(1.25rem);
+}
+
+.bb-param-error {
+  text-align: center;
+  padding: 1.25rem;
+}
+
+.bb-error-text {
+  color: var(--bb-danger);
+  margin-bottom: 0.75rem;
+}
+
+.bb-refresh-btn {
+  margin-top: 1rem;
+}
+
+

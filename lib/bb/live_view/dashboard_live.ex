@@ -6,13 +6,14 @@ defmodule BB.LiveView.DashboardLive do
   @moduledoc """
   Main LiveView for the BB Dashboard.
 
-  Displays robot status and control widgets including:
-  - Safety status and controls
-  - Joint positions and sliders
-  - Event stream monitor
-  - Command execution
-  - 3D visualisation
-  - Parameter editor
+  A status strip — the robot, its connection, a tab per screen, the running
+  commands and the safety pill — over the chosen screen. Screens come from
+  the robot's `dashboard` section (see `BB.LiveView.Dashboard`), or the
+  defaults when it has none. The screen is part of the URL (`?screen=tune`),
+  so it can be linked to and survives a reload.
+
+  Only the chosen screen's panels are rendered. This process subscribes to
+  the robot and forwards each message to the panels that are on screen.
   """
 
   use Phoenix.LiveView, layout: {BB.LiveView.Layouts, :app}
@@ -26,21 +27,34 @@ defmodule BB.LiveView.DashboardLive do
   alias BB.LiveView.Components.EventStream
   alias BB.LiveView.Components.JointControl
   alias BB.LiveView.Components.Parameters
+  alias BB.LiveView.Components.RunningCommands
   alias BB.LiveView.Components.Safety
   alias BB.LiveView.Components.Visualisation
+  alias BB.LiveView.Dashboard
+  alias BB.LiveView.Dashboard.{Panel, Screen}
 
   @joint_state_throttle_ms 33
 
-  # The visual area holds one of these at a time. Both are expensive to run —
-  # one drives a WebGL context, the other a video stream per camera — so only
-  # the chosen one exists.
-  #
-  # Every tab stays in the tab order. The ARIA pattern asks for a roving
-  # tabindex with arrow keys moving between tabs, but a roving tabindex
-  # without those key handlers takes the inactive tabs out of the tab order
-  # and leaves them reachable by nothing at all. Plain focusable buttons are
-  # worse than the full pattern and much better than half of it.
-  @tabs [visualisation: "3D view", cameras: "Cameras"]
+  @modules %{
+    camera: Cameras,
+    commands: Command,
+    drive: Drive,
+    event_stream: EventStream,
+    joints: JointControl,
+    parameters: Parameters,
+    visualisation: Visualisation
+  }
+
+  @titles %{
+    camera: "Camera",
+    commands: "Commands",
+    custom: "Panel",
+    drive: "Drive",
+    event_stream: "Events",
+    joints: "Joints",
+    parameters: "Parameters",
+    visualisation: "3D view"
+  }
 
   # Lifecycle events a camera publishes on the ordinary sensor topic. Frames
   # never appear here — only the fact that capture started or stopped — so
@@ -60,9 +74,12 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:robot_name, get_robot_name(robot_module))
       |> assign(:connected, connected?(socket))
       |> assign(:loading, true)
+      |> assign(:screens, [])
+      |> assign(:screen, nil)
+      |> assign(:requested_screen, nil)
+      |> assign(:panels, [])
+      |> assign(:viewport, %{})
       |> assign(:joint_positions, %{})
-      |> assign(:tab, :visualisation)
-      |> assign(:tabs, visualisation: "3D view")
       |> assign(:latest_joint_message, nil)
       |> assign(:joint_state_flush_scheduled, false)
       |> assign(:watched_camera_topics, [])
@@ -78,48 +95,44 @@ defmodule BB.LiveView.DashboardLive do
   end
 
   @impl Phoenix.LiveView
-  def handle_event("select_tab", %{"tab" => tab}, socket) do
-    {:noreply, assign(socket, :tab, resolve_tab(tab, socket.assigns.tabs))}
+  def handle_params(params, _uri, socket) do
+    {:noreply, socket |> assign(:requested_screen, params["screen"]) |> change_screen()}
+  end
+
+  @impl Phoenix.LiveView
+  def handle_event("select_view", %{"panel" => panel_id}, socket) do
+    {:noreply, select_view(socket, panel_id)}
   end
 
   @impl Phoenix.LiveView
   def handle_info(:load_robot_data, socket) do
-    tabs =
-      if Camera.discover(socket.assigns.robot_module) == [],
-        do: [visualisation: "3D view"],
-        else: @tabs
+    robot = socket.assigns.robot_module
 
-    {:noreply, assign(socket, loading: false, tabs: tabs)}
+    screens =
+      Dashboard.screens(robot,
+        cameras?: Camera.discover(robot) != [],
+        drive?: socket.assigns.drive != nil,
+        parameters?: has_parameters?(robot)
+      )
+
+    {:noreply, socket |> assign(loading: false, screens: screens) |> change_screen()}
   end
 
-  def handle_info({:bb, [:state_machine], %BB.Message{payload: payload} = message}, socket) do
-    new_state = payload.to
-    in_error = new_state == :error
-    armed = new_state in [:armed, :idle, :executing]
+  def handle_info({:show_screen, %Screen{} = screen}, socket) do
+    {:noreply, show_screen(socket, screen)}
+  end
 
-    send_update(Safety,
-      id: "safety",
-      event: {:state_changed, new_state, in_error}
-    )
+  def handle_info({:bb, [:state_machine], %BB.Message{} = message}, socket) do
+    send_update(Safety, id: "safety", event: :state_changed)
+    send_update(RunningCommands, id: "running-commands", event: :commands_changed)
 
-    send_update(JointControl,
-      id: "joint_control",
-      event: {:armed_changed, armed}
-    )
+    armed = armed?(socket.assigns.robot_module)
 
-    if socket.assigns.drive do
-      send_update(Drive, id: "drive", event: {:armed_changed, armed})
-    end
-
-    send_update(Command,
-      id: "command",
-      event: {:state_changed, new_state}
-    )
-
-    send_update(EventStream,
-      id: "event_stream",
-      event: {:new_message, [:state_machine], message}
-    )
+    socket
+    |> send_panels(JointControl, {:armed_changed, armed})
+    |> send_panels(Drive, {:armed_changed, armed})
+    |> send_panels(Command, {:state_changed, robot_state(socket.assigns.robot_module)})
+    |> send_panels(EventStream, {:new_message, [:state_machine], message})
 
     {:noreply, socket}
   end
@@ -129,12 +142,9 @@ defmodule BB.LiveView.DashboardLive do
         socket
       )
       when module in @camera_events do
-    send_update(Cameras, id: "cameras", event: :cameras_changed)
-
-    send_update(EventStream,
-      id: "event_stream",
-      event: {:new_message, path, message}
-    )
+    socket
+    |> send_panels(Cameras, :cameras_changed)
+    |> send_panels(EventStream, {:new_message, path, message})
 
     {:noreply, socket}
   end
@@ -167,17 +177,10 @@ defmodule BB.LiveView.DashboardLive do
     {path, message} = socket.assigns.latest_joint_message
     positions = socket.assigns.joint_positions
 
-    send_update(JointControl,
-      id: "joint_control",
-      event: {:positions_updated, positions}
-    )
-
-    update_visualisation(socket, positions)
-
-    send_update(EventStream,
-      id: "event_stream",
-      event: {:new_message, path, message}
-    )
+    socket
+    |> send_panels(JointControl, {:positions_updated, positions})
+    |> send_panels(Visualisation, {:positions_updated, positions})
+    |> send_panels(EventStream, {:new_message, path, message})
 
     {:noreply,
      socket
@@ -189,29 +192,19 @@ defmodule BB.LiveView.DashboardLive do
         {:bb, [:param | path], %BB.Message{payload: %BB.Parameter.Changed{} = changed} = message},
         socket
       ) do
-    send_update(Parameters,
-      id: "parameters",
-      event: {:parameter_changed, path, changed.new_value}
-    )
-
-    send_update(EventStream,
-      id: "event_stream",
-      event: {:new_message, [:param | path], message}
-    )
+    socket
+    |> send_panels(Parameters, {:parameter_changed, path, changed.new_value})
+    |> send_panels(EventStream, {:new_message, [:param | path], message})
 
     {:noreply, socket}
   end
 
   def handle_info({:bb, [:command | _] = path, %BB.Message{} = message}, socket) do
-    send_update(Command,
-      id: "command",
-      event: :commands_changed
-    )
+    send_update(RunningCommands, id: "running-commands", event: :commands_changed)
 
-    send_update(EventStream,
-      id: "event_stream",
-      event: {:new_message, path, message}
-    )
+    socket
+    |> send_panels(Command, :commands_changed)
+    |> send_panels(EventStream, {:new_message, path, message})
 
     {:noreply, socket}
   end
@@ -220,16 +213,13 @@ defmodule BB.LiveView.DashboardLive do
   # `[:sensor]` subscription already covers - subscribing to each camera's
   # topic as well would deliver every such message twice. This runs for every
   # sensor message, so only those beneath a camera being watched reach the
-  # Cameras component, which decides what is drawable.
+  # Cameras panels, which decide what is drawable.
   def handle_info({:bb, path, %BB.Message{} = message}, socket) do
     if Enum.any?(socket.assigns.watched_camera_topics, &beneath?(path, &1)) do
-      send_update(Cameras, id: "cameras", event: {:sensor_message, path, message})
+      send_panels(socket, Cameras, {:sensor_message, path, message})
     end
 
-    send_update(EventStream,
-      id: "event_stream",
-      event: {:new_message, path, message}
-    )
+    send_panels(socket, EventStream, {:new_message, path, message})
 
     {:noreply, socket}
   end
@@ -240,36 +230,32 @@ defmodule BB.LiveView.DashboardLive do
 
   # Direct notification from JointControl for immediate visualisation update
   def handle_info({:joint_position_changed, positions}, socket) do
-    update_visualisation(socket, positions)
+    send_panels(socket, Visualisation, {:positions_updated, positions})
 
     {:noreply, socket}
   end
 
   # Command completion notification from Task
   def handle_info({:command_complete, component_id, {:ok, result}}, socket) do
-    send_update(Command,
-      id: component_id,
-      event: {:command_result, result}
-    )
+    if panel_rendered?(socket, component_id),
+      do: send_update(Command, id: component_id, event: {:command_result, result})
 
     {:noreply, socket}
   end
 
   def handle_info({:command_complete, component_id, {:error, reason}}, socket) do
-    send_update(Command,
-      id: component_id,
-      event: {:command_error, reason}
-    )
+    if panel_rendered?(socket, component_id),
+      do: send_update(Command, id: component_id, event: {:command_error, reason})
 
     {:noreply, socket}
   end
 
-  # The camera streams the Cameras component watches from this process send it
+  # The camera streams the Cameras panels watch from this process send it
   # their signalling and their end. What those messages look like is the
   # camera implementation's business, so they are recognised by asking it.
   def handle_info(message, socket) do
-    if Keyword.has_key?(socket.assigns.tabs, :cameras) and Camera.stream_message?(message) do
-      send_update(Cameras, id: "cameras", event: {:stream_message, message})
+    if Camera.stream_message?(message) do
+      send_panels(socket, Cameras, {:stream_message, message})
     end
 
     {:noreply, socket}
@@ -278,99 +264,306 @@ defmodule BB.LiveView.DashboardLive do
   @impl Phoenix.LiveView
   def render(assigns) do
     ~H"""
-    <div class="bb-dashboard-container">
-      <.header robot_name={@robot_name} connected={@connected} />
-
-      <div class="bb-dashboard-content">
-        <div :if={@loading} class="bb-dashboard-loading">
-          <.spinner />
-          <p>Loading robot data...</p>
-        </div>
-
-        <div :if={!@loading} class="bb-dashboard-grid">
-          <div class="bb-dashboard-sidebar">
-            <.widget title="Safety">
-              <.live_component module={Safety} id="safety" robot_module={@robot_module} />
-            </.widget>
-
-            <.widget :if={@drive} title="Drive">
-              <.live_component module={Drive} id="drive" robot_module={@robot_module} drive={@drive} />
-            </.widget>
-
-            <.widget title="Commands">
-              <.live_component module={Command} id="command" robot_module={@robot_module} />
-            </.widget>
-          </div>
-
-          <div class="bb-dashboard-main-area">
-            <.widget title="View" class="bb-widget-visualisation">
-              <div :if={length(@tabs) > 1} class="bb-view-tabs" role="tablist" aria-label="Visual area">
-                <button
-                  :for={{id, label} <- @tabs}
-                  type="button"
-                  role="tab"
-                  id={"bb-view-tab-#{id}"}
-                  class={["bb-view-tab", @tab == id && "active"]}
-                  data-role="view-tab"
-                  data-tab={id}
-                  aria-selected={to_string(@tab == id)}
-                  aria-controls={"bb-view-panel-#{id}"}
-                  phx-click="select_tab"
-                  phx-value-tab={id}
-                >
-                  {label}
-                </button>
-              </div>
-
-              <div
-                id="bb-view-panel-visualisation"
-                role={if length(@tabs) > 1, do: "tabpanel"}
-                aria-labelledby={if length(@tabs) > 1, do: "bb-view-tab-visualisation"}
-                hidden={@tab != :visualisation}
-              >
-                <.live_component
-                  :if={@tab == :visualisation}
-                  module={Visualisation}
-                  id="visualisation"
-                  robot_module={@robot_module}
-                />
-              </div>
-
-              <div
-                :if={Keyword.has_key?(@tabs, :cameras)}
-                id="bb-view-panel-cameras"
-                role="tabpanel"
-                aria-labelledby="bb-view-tab-cameras"
-                hidden={@tab != :cameras}
-              >
-                <.live_component
-                  module={Cameras}
-                  id="cameras"
-                  robot_module={@robot_module}
-                  ice_servers={@ice_servers}
-                  visible={@tab == :cameras}
-                />
-              </div>
-            </.widget>
-
-            <.widget title="Joint Control">
-              <.live_component module={JointControl} id="joint_control" robot_module={@robot_module} />
-            </.widget>
-          </div>
-
-          <div class="bb-dashboard-bottom">
-            <.widget title="Event Stream">
-              <.live_component module={EventStream} id="event_stream" robot_module={@robot_module} />
-            </.widget>
-
-            <.widget title="Parameters">
-              <.live_component module={Parameters} id="parameters" robot_module={@robot_module} />
-            </.widget>
+    <div class="bb-shell">
+      <header class="bb-status-strip">
+        <div class="bb-brand">
+          <img class="bb-brand-logo" src={BB.LiveView.Plugs.Static.asset_path("logo.svg")} alt="" />
+          <div class="bb-brand-text">
+            <span class={["bb-connection-status", @connected && "connected"]}>
+              <span class="bb-status-indicator"></span>
+              {if @connected, do: "Online", else: "Connecting"}
+            </span>
+            <h1 class="bb-dashboard-title">{@robot_name}</h1>
           </div>
         </div>
+
+        <nav :if={@screens != []} class="bb-screen-tabs" aria-label="Screens">
+          <.link
+            :for={screen <- @screens}
+            patch={"?screen=#{screen.name}"}
+            class="bb-segment bb-screen-tab"
+            data-role="screen-tab"
+            data-screen={screen.name}
+            aria-current={if @screen && @screen.name == screen.name, do: "page"}
+          >
+            {Screen.title(screen)}
+          </.link>
+        </nav>
+
+        <div class="bb-status-spacer"></div>
+
+        <.live_component module={RunningCommands} id="running-commands" robot_module={@robot_module} />
+        <.live_component module={Safety} id="safety" robot_module={@robot_module} />
+
+        <button
+          type="button"
+          id="bb-theme-toggle"
+          class="bb-theme-toggle"
+          phx-hook="ThemeToggle"
+          title="Switch between light and dark"
+          aria-label="Switch between light and dark"
+        >
+          <span class="bb-theme-toggle-icon"></span>
+        </button>
+      </header>
+
+      <div :if={@loading} class="bb-dashboard-loading">
+        <.spinner />
+        <p>Loading robot data...</p>
       </div>
+
+      <main
+        :if={@screen}
+        class={["bb-screen", "bb-screen-#{@screen.layout}"]}
+        data-role="screen"
+        data-screen={@screen.name}
+        style={@screen.layout == :grid && "--bb-columns: #{@screen.columns}"}
+      >
+        <%= if @screen.layout == :grid do %>
+          <.panel
+            :for={instance <- @panels}
+            instance={instance}
+            assigns={assigns}
+            style={"grid-column: span #{elem(instance.panel.span, 0)}; grid-row: span #{elem(instance.panel.span, 1)}"}
+          />
+        <% else %>
+          <section :if={main_panels(@panels) != []} class="bb-region-main">
+            <div
+              :if={length(main_panels(@panels)) > 1}
+              class="bb-segmented bb-viewport-tabs"
+              role="tablist"
+              aria-label="View"
+            >
+              <button
+                :for={instance <- main_panels(@panels)}
+                type="button"
+                role="tab"
+                id={"bb-view-tab-#{instance.id}"}
+                class="bb-segment"
+                data-role="view-tab"
+                data-panel={instance.id}
+                aria-selected={to_string(@viewport[@screen.name] == instance.id)}
+                aria-controls={"bb-view-panel-#{instance.id}"}
+                phx-click="select_view"
+                phx-value-panel={instance.id}
+              >
+                {instance.title}
+              </button>
+            </div>
+
+            <div
+              :for={instance <- main_panels(@panels)}
+              id={"bb-view-panel-#{instance.id}"}
+              class="bb-viewport-panel"
+              role={if length(main_panels(@panels)) > 1, do: "tabpanel"}
+              aria-labelledby={if length(main_panels(@panels)) > 1, do: "bb-view-tab-#{instance.id}"}
+              hidden={not instance.rendered?}
+            >
+              <.panel
+                :if={instance.rendered? or instance.module == Cameras}
+                instance={instance}
+                assigns={assigns}
+              />
+            </div>
+          </section>
+
+          <aside :if={side_panels(@panels) != []} class="bb-region-side">
+            <.panel :for={instance <- side_panels(@panels)} instance={instance} assigns={assigns} />
+          </aside>
+        <% end %>
+      </main>
     </div>
     """
+  end
+
+  attr(:instance, :map, required: true)
+  attr(:assigns, :map, required: true)
+  attr(:style, :string, default: nil)
+
+  defp panel(%{instance: %{panel: %Panel{type: :custom}}} = assigns) do
+    ~H"""
+    <section class="bb-panel bb-panel-custom" style={@style} data-role="panel" data-panel={@instance.id}>
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@instance.title}</h2>
+      </div>
+      <div class="bb-panel-body">
+        <.live_component
+          module={@instance.panel.component}
+          id={@instance.id}
+          robot_module={@assigns.robot_module}
+          {@instance.panel.options}
+        />
+      </div>
+    </section>
+    """
+  end
+
+  defp panel(%{instance: %{panel: %Panel{type: :drive}}, assigns: %{drive: nil}} = assigns) do
+    ~H"""
+    <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@instance.title}</h2>
+      </div>
+      <div class="bb-panel-body">
+        <p class="bb-empty-state-message">
+          Driving needs the <code>:drive</code> option on <code>bb_dashboard</code>.
+        </p>
+      </div>
+    </section>
+    """
+  end
+
+  defp panel(assigns) do
+    ~H"""
+    <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
+      <.live_component
+        module={@instance.module}
+        id={@instance.id}
+        title={@instance.title}
+        robot_module={@assigns.robot_module}
+        {panel_assigns(@instance, @assigns)}
+      />
+    </section>
+    """
+  end
+
+  defp panel_assigns(%{panel: %Panel{type: :camera, camera: camera}} = instance, assigns),
+    do: [only: camera, ice_servers: assigns.ice_servers, visible: instance.rendered?]
+
+  defp panel_assigns(%{panel: panel}, assigns), do: panel_assigns(panel, assigns)
+
+  defp panel_assigns(%Panel{type: :commands, commands: commands}, _assigns),
+    do: [only: commands]
+
+  defp panel_assigns(%Panel{type: :drive}, assigns), do: [drive: assigns.drive]
+
+  defp panel_assigns(%Panel{type: :event_stream, filter: filter}, _assigns),
+    do: [filter: filter]
+
+  defp panel_assigns(%Panel{type: :joints, joints: joints}, _assigns), do: [only: joints]
+
+  defp panel_assigns(%Panel{type: :parameters, groups: groups}, _assigns),
+    do: [only: groups]
+
+  defp panel_assigns(%Panel{}, _assigns), do: []
+
+  defp main_panels(panels), do: Enum.filter(panels, &(&1.region == :main))
+  defp side_panels(panels), do: Enum.filter(panels, &(&1.region == :side))
+
+  # Picks the requested screen once the screens are known. A Cameras panel
+  # owns its watches and has no callback when it is removed, so before leaving
+  # a screen with cameras on it they are told they're hidden — which stops
+  # their watches — and the new screen is shown once that has happened.
+  defp change_screen(%{assigns: %{screens: []}} = socket), do: socket
+
+  defp change_screen(socket) do
+    %{screens: screens, screen: current, requested_screen: requested} = socket.assigns
+    screen = Enum.find(screens, hd(screens), &(Atom.to_string(&1.name) == requested))
+
+    cond do
+      current == screen ->
+        socket
+
+      Enum.any?(socket.assigns.panels, &(&1.module == Cameras)) ->
+        send_panels(socket, Cameras, nil, visible: false)
+        send(self(), {:show_screen, screen})
+        socket
+
+      true ->
+        show_screen(socket, screen)
+    end
+  end
+
+  defp show_screen(socket, screen) do
+    socket
+    |> assign(:screen, screen)
+    |> assign_panels()
+  end
+
+  defp select_view(socket, panel_id) do
+    %{screen: screen, panels: panels, viewport: viewport} = socket.assigns
+
+    if Enum.any?(main_panels(panels), &(&1.id == panel_id)) do
+      socket
+      |> assign(:viewport, Map.put(viewport, screen.name, panel_id))
+      |> assign_panels()
+    else
+      socket
+    end
+  end
+
+  # Only the chosen panel in `main` is rendered, except a Cameras panel,
+  # which stays rendered with `visible: false` so that it can stop its
+  # watches.
+  defp assign_panels(socket) do
+    %{screen: screen, viewport: viewport} = socket.assigns
+    instances = instances(screen)
+    main_ids = instances |> main_panels() |> Enum.map(& &1.id)
+
+    selected =
+      if viewport[screen.name] in main_ids,
+        do: viewport[screen.name],
+        else: List.first(main_ids)
+
+    instances =
+      Enum.map(instances, fn instance ->
+        %{instance | rendered?: instance.region != :main or instance.id == selected}
+      end)
+
+    assign(socket, panels: instances, viewport: Map.put(viewport, screen.name, selected))
+  end
+
+  defp instances(%Screen{name: screen_name} = screen) do
+    regions =
+      case screen do
+        %Screen{layout: :grid, panels: panels} -> Enum.map(panels, &{:grid, &1})
+        %Screen{main: main, side: side} -> region(main, :main) ++ region(side, :side)
+      end
+
+    {instances, _counts} =
+      Enum.map_reduce(regions, %{}, fn {region, panel}, counts ->
+        count = Map.get(counts, panel.type, 0) + 1
+        suffix = if count == 1, do: "", else: "-#{count}"
+
+        instance = %{
+          id: "#{screen_name}-#{panel.type}#{suffix}",
+          module: Map.get(@modules, panel.type, panel.component),
+          panel: panel,
+          region: region,
+          rendered?: true,
+          title: panel.title || default_title(panel)
+        }
+
+        {instance, Map.put(counts, panel.type, count)}
+      end)
+
+    instances
+  end
+
+  defp region(region, name), do: region |> Screen.region_panels() |> Enum.map(&{name, &1})
+
+  defp default_title(%Panel{type: :camera, camera: camera})
+       when is_atom(camera) and not is_nil(camera),
+       do: Atom.to_string(camera)
+
+  defp default_title(%Panel{type: :custom, component: component}),
+    do: component |> Module.split() |> List.last()
+
+  defp default_title(%Panel{type: type}), do: Map.fetch!(@titles, type)
+
+  defp panel_rendered?(socket, id),
+    do: Enum.any?(socket.assigns.panels, &(&1.id == id and &1.rendered?))
+
+  # `send_update/3` to a component that isn't rendered is an error rather
+  # than a no-op, so updates only go to the panels on screen.
+  defp send_panels(socket, module, event, extra \\ []) do
+    for %{module: ^module, rendered?: rendered?, id: id} = instance <- socket.assigns.panels,
+        rendered? or module == Cameras do
+      assigns = if event, do: [id: id, event: event], else: [id: id]
+      send_update(instance.module, assigns ++ extra)
+    end
+
+    socket
   end
 
   # Strictly beneath: a camera's own topic carries its lifecycle, not
@@ -379,36 +572,22 @@ defmodule BB.LiveView.DashboardLive do
   defp beneath?([_segment | _path], []), do: true
   defp beneath?(_path, _topic), do: false
 
-  defp header(assigns) do
-    ~H"""
-    <header class="bb-dashboard-header">
-      <h1 class="bb-dashboard-title">
-        {@robot_name}
-      </h1>
-      <div class="bb-connection-status">
-        <span class={"bb-status-indicator #{if @connected, do: "connected", else: "disconnected"}"}>
-        </span>
-        {if @connected, do: "Connected", else: "Connecting..."}
-      </div>
-    </header>
-    """
+  defp armed?(robot) do
+    valid_robot?(robot) and BB.Safety.armed?(robot)
+  rescue
+    ArgumentError -> false
   end
 
-  # The 3D view only exists while its tab is chosen, and `send_update/3` to a
-  # component that isn't rendered is an error rather than a no-op.
-  defp update_visualisation(%{assigns: %{tab: :visualisation}}, positions) do
-    send_update(Visualisation,
-      id: "visualisation",
-      event: {:positions_updated, positions}
-    )
+  defp robot_state(robot) do
+    BB.Robot.Runtime.state(robot)
+  catch
+    :exit, _reason -> :disarmed
   end
 
-  defp update_visualisation(_socket, _positions), do: :ok
-
-  defp resolve_tab(tab, tabs) do
-    Enum.find_value(tabs, :visualisation, fn {id, _label} ->
-      if Atom.to_string(id) == tab, do: id
-    end)
+  defp has_parameters?(robot) do
+    valid_robot?(robot) and BB.Parameter.list(robot) != []
+  rescue
+    ArgumentError -> false
   end
 
   defp get_robot_name(robot_module) do

@@ -2069,18 +2069,18 @@ var Browser = {
   canPushState() {
     return typeof history.pushState !== "undefined";
   },
-  dropLocal(localStorage, namespace, subkey) {
-    return localStorage.removeItem(this.localKey(namespace, subkey));
+  dropLocal(localStorage2, namespace, subkey) {
+    return localStorage2.removeItem(this.localKey(namespace, subkey));
   },
-  updateLocal(localStorage, namespace, subkey, initial, func) {
-    const current = this.getLocal(localStorage, namespace, subkey);
+  updateLocal(localStorage2, namespace, subkey, initial, func) {
+    const current = this.getLocal(localStorage2, namespace, subkey);
     const key = this.localKey(namespace, subkey);
     const newVal = current === null ? initial : func(current);
-    localStorage.setItem(key, JSON.stringify(newVal));
+    localStorage2.setItem(key, JSON.stringify(newVal));
     return newVal;
   },
-  getLocal(localStorage, namespace, subkey) {
-    return JSON.parse(localStorage.getItem(this.localKey(namespace, subkey)));
+  getLocal(localStorage2, namespace, subkey) {
+    return JSON.parse(localStorage2.getItem(this.localKey(namespace, subkey)));
   },
   updateCurrentState(callback) {
     if (!this.canPushState()) {
@@ -9868,21 +9868,6 @@ var TransitionSet = class {
   }
 };
 
-// js/hooks/auto_scroll.js
-var AutoScroll = {
-  mounted() {
-    this.scrollToBottom();
-  },
-  updated() {
-    if (this.el.dataset.paused !== "true") {
-      this.scrollToBottom();
-    }
-  },
-  scrollToBottom() {
-    this.el.scrollTop = this.el.scrollHeight;
-  }
-};
-
 // ../deps/bb_camera_webrtc/assets/player.js
 function createPlayerHook(iceServers = []) {
   return {
@@ -10375,6 +10360,48 @@ var DrivePad = {
 function isTyping(target) {
   return Boolean(target?.closest?.("input, textarea, select, [contenteditable='true']"));
 }
+
+// js/format/elapsed.js
+function formatElapsed(milliseconds) {
+  const total = Math.max(0, Math.floor(milliseconds / 1e3));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total % 3600 / 60);
+  const seconds = String(total % 60).padStart(2, "0");
+  return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+// js/hooks/elapsed.js
+var Elapsed = {
+  mounted() {
+    this.render();
+    this.timer = setInterval(() => this.render(), 1e3);
+  },
+  destroyed() {
+    clearInterval(this.timer);
+  },
+  render() {
+    this.el.textContent = formatElapsed(Date.now() - Date.parse(this.el.dataset.since));
+  }
+};
+
+// js/hooks/theme_toggle.js
+var ThemeToggle = {
+  mounted() {
+    this.onClick = () => {
+      const root = document.documentElement;
+      const theme = root.dataset.theme === "light" ? "dark" : "light";
+      root.dataset.theme = theme;
+      try {
+        localStorage.setItem("bb-theme", theme);
+      } catch (_) {
+      }
+    };
+    this.el.addEventListener("click", this.onClick);
+  },
+  destroyed() {
+    this.el.removeEventListener("click", this.onClick);
+  }
+};
 
 // node_modules/three/build/three.module.js
 var REVISION = "170";
@@ -31823,9 +31850,10 @@ var Visualisation = {
 
 // js/app.js
 var Hooks2 = {
-  AutoScroll,
   CameraPlayer,
   DrivePad,
+  Elapsed,
+  ThemeToggle,
   Visualisation
 };
 var csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content");

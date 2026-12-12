@@ -603,7 +603,10 @@
 .bb-screen-grid {
   display: grid;
   grid-template-columns: repeat(var(--bb-columns, 4), minmax(0, 1fr));
-  grid-auto-rows: minmax(260px, auto);
+  grid-auto-rows: minmax(max-content, auto);
+}
+.bb-screen-grid > .bb-panel {
+  min-height: 260px;
 }
 .bb-screen-grid[data-screen=events] {
   grid-template-rows: minmax(0, 1fr);
@@ -970,10 +973,11 @@
 .bb-drive {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 .bb-drive-body {
+  flex: 1 0 auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   justify-content: center;

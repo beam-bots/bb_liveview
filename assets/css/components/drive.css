@@ -3,14 +3,17 @@
 
 /* Drive */
 
+/* The pad is a fixed size, so the panel never shrinks below it: on a grid
+   screen its row grows to fit rather than clipping the pad. */
 .bb-drive {
   display: flex;
   flex-direction: column;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 
 .bb-drive-body {
+  flex: 1 0 auto;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   justify-content: center;

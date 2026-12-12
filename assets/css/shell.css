@@ -226,10 +226,19 @@
   align-self: flex-start;
 }
 
+/* A row is never shorter than the panels that can't scroll need, such as
+   Drive's pad: with `auto` as the minimum a row only grows into free space,
+   and a screen taller than the viewport has none. Scrolling panels have a
+   floor instead, and rows still stretch to fill a screen with room to
+   spare. */
 .bb-screen-grid {
   display: grid;
   grid-template-columns: repeat(var(--bb-columns, 4), minmax(0, 1fr));
-  grid-auto-rows: minmax(260px, auto);
+  grid-auto-rows: minmax(max-content, auto);
+}
+
+.bb-screen-grid > .bb-panel {
+  min-height: 260px;
 }
 
 .bb-screen-grid[data-screen="events"] {

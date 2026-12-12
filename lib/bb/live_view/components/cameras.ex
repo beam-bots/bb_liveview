@@ -48,7 +48,7 @@ defmodule BB.LiveView.Components.Cameras do
 
   Estimators nested under a camera publish beneath its topic. Whenever the
   set of watched cameras changes, this component tells the dashboard their
-  topics with `{:watched_camera_topics, topics}`, sent to its own process,
+  topics with `{:watched_camera_topics, id, topics}`, sent to its own process,
   and the dashboard forwards only the sensor messages published beneath one
   of them, as `{:sensor_message, path, message}`. One whose payload
   `BB.LiveView.Camera.annotation/1` can draw becomes a layer over that
@@ -514,7 +514,7 @@ defmodule BB.LiveView.Components.Cameras do
     if topics == socket.assigns.watched_topics do
       socket
     else
-      send(self(), {:watched_camera_topics, topics})
+      send(self(), {:watched_camera_topics, socket.assigns.id, topics})
       assign(socket, :watched_topics, topics)
     end
   end

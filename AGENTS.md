@@ -122,10 +122,10 @@ See `documentation/how-to/preview-cameras.md`.
 Annotations ride on the `[:sensor]` subscription the dashboard already has —
 a second subscription per camera topic would deliver every message twice.
 Every sensor message passes through `DashboardLive`, so the filter there is
-kept cheap: the Cameras component sends the dashboard
-`{:watched_camera_topics, topics}` whenever the set of watched cameras
-changes, and only messages published strictly beneath one of those topics
-are forwarded. The component drops a message whose envelope `node` isn't
+kept cheap: each Cameras panel sends the dashboard
+`{:watched_camera_topics, panel_id, topics}` whenever its set of watched
+cameras changes, the dashboard combines every panel's topics once, and only
+messages published strictly beneath one of them are forwarded. The component drops a message whose envelope `node` isn't
 this node — its `monotonic_time` is from another clock, as `bb`'s estimator
 server also refuses — and takes those whose payload `Camera.annotation/1`
 describes (via `BB.Camera.Annotation.impl_for/1`). It pushes each as

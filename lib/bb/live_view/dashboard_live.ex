@@ -82,6 +82,7 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:joint_positions, %{})
       |> assign(:latest_joint_message, nil)
       |> assign(:joint_state_flush_scheduled, false)
+      |> assign(:camera_topics_by_panel, %{})
       |> assign(:watched_camera_topics, [])
       |> assign_new(:drive, fn -> nil end)
       |> assign_new(:ice_servers, fn -> [] end)
@@ -224,8 +225,16 @@ defmodule BB.LiveView.DashboardLive do
     {:noreply, socket}
   end
 
-  def handle_info({:watched_camera_topics, topics}, socket) do
-    {:noreply, assign(socket, :watched_camera_topics, topics)}
+  # Each Cameras panel reports its own topics. They are combined here rather
+  # than on every sensor message, which is the hot path.
+  def handle_info({:watched_camera_topics, panel_id, topics}, socket) do
+    by_panel = Map.put(socket.assigns.camera_topics_by_panel, panel_id, topics)
+
+    {:noreply,
+     assign(socket,
+       camera_topics_by_panel: by_panel,
+       watched_camera_topics: by_panel |> Map.values() |> Enum.concat() |> Enum.uniq()
+     )}
   end
 
   # Direct notification from JointControl for immediate visualisation update

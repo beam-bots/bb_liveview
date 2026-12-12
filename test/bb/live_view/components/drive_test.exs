@@ -27,24 +27,25 @@ defmodule BB.LiveView.Components.DriveTest do
   end
 
   defp take_control(view) do
-    view |> element("#drive button", "Take control") |> render_click()
+    view |> element("#operate-drive button", "Take control") |> render_click()
     view
   end
 
-  defp hook(view, event, params), do: view |> element("#drive") |> render_hook(event, params)
+  defp hook(view, event, params),
+    do: view |> element("#operate-drive") |> render_hook(event, params)
 
   test "only appears when the dashboard has a drive", %{conn: conn} do
     view = drive_view(conn)
-    assert has_element?(view, "#drive")
+    assert has_element?(view, "#operate-drive")
 
     {:ok, plain, _html} = live(conn, "/robot")
     render(plain)
-    refute has_element?(plain, "#drive")
+    refute has_element?(plain, "#operate-drive")
   end
 
   test "ignores ticks until control is taken", %{conn: conn} do
     view = drive_view(conn)
-    assert has_element?(view, "#drive[data-in-control=false]")
+    assert has_element?(view, "#operate-drive[data-in-control=false]")
 
     # `publish` is called inside the event handler, and `render_hook/3` waits
     # for it, so a tick would already be here.
@@ -54,7 +55,7 @@ defmodule BB.LiveView.Components.DriveTest do
 
   test "ticks call publish with the scaled, clamped command", %{conn: conn} do
     view = conn |> drive_view() |> take_control()
-    assert has_element?(view, "#drive[data-in-control=true]")
+    assert has_element?(view, "#operate-drive[data-in-control=true]")
 
     hook(view, "drive", %{"throttle" => 1, "turn" => -1})
     assert_receive {:tick, DriveRobot, 0.5, -1.0}
@@ -63,7 +64,8 @@ defmodule BB.LiveView.Components.DriveTest do
     hook(view, "drive", %{"throttle" => -7, "turn" => 3})
     assert_receive {:tick, DriveRobot, -0.5, 1.0}
 
-    assert render(view) =~ "throttle -0.50 · turn 1.00"
+    assert has_element?(view, "[data-role=drive-bar][data-name=Throttle]", "−0.50")
+    assert has_element?(view, "[data-role=drive-bar][data-name=Turn]", "+1.00")
   end
 
   test "drive_stop and releasing control both call stop", %{conn: conn} do
@@ -72,9 +74,9 @@ defmodule BB.LiveView.Components.DriveTest do
     hook(view, "drive_stop", %{})
     assert_receive {:stop, DriveRobot}
 
-    view |> element("#drive button", "Release control") |> render_click()
+    view |> element("#operate-drive button", "Release") |> render_click()
     assert_receive {:stop, DriveRobot}
-    assert has_element?(view, "#drive[data-in-control=false]")
+    assert has_element?(view, "#operate-drive[data-in-control=false]")
   end
 
   test "malformed ticks are ignored", %{conn: conn} do
@@ -84,9 +86,54 @@ defmodule BB.LiveView.Components.DriveTest do
     refute_received {:tick, _, _, _}
   end
 
-  test "warns while the robot is disarmed", %{conn: conn} do
+  test "Esc releases control and stops the robot", %{conn: conn} do
     view = conn |> drive_view() |> take_control()
-    assert has_element?(view, ".bb-drive-warning", "disarmed")
+
+    hook(view, "release_control", %{})
+    assert_receive {:stop, DriveRobot}
+    assert has_element?(view, "#operate-drive[data-in-control=false]")
+  end
+
+  test "a second Esc doesn't take control back", %{conn: conn} do
+    view = conn |> drive_view() |> take_control()
+
+    hook(view, "release_control", %{})
+    assert_receive {:stop, DriveRobot}
+
+    hook(view, "release_control", %{})
+    refute_received {:stop, DriveRobot}
+    assert has_element?(view, "#operate-drive[data-in-control=false]")
+  end
+
+  test "asks for the robot to be armed while it is disarmed", %{conn: conn} do
+    view = conn |> drive_view() |> take_control()
+    assert has_element?(view, "[data-role=drive-note]", "Arm the robot to drive.")
+  end
+
+  describe "while armed" do
+    setup do
+      :ok = BB.Safety.arm(DriveRobot)
+    end
+
+    test "says how to drive before control is taken", %{conn: conn} do
+      view = drive_view(conn)
+
+      assert has_element?(
+               view,
+               "[data-role=drive-note]",
+               "Take control, then hold W A S D or the arrow keys."
+             )
+    end
+
+    test "says how to let go once in control", %{conn: conn} do
+      view = conn |> drive_view() |> take_control()
+
+      assert has_element?(
+               view,
+               "[data-role=drive-note]",
+               "You have control. Press Esc or Release to let go."
+             )
+    end
   end
 
   describe "BB.LiveView.Drive" do

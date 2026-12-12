@@ -6,11 +6,10 @@ defmodule BB.LiveView.Components.JointControl do
   @moduledoc """
   LiveComponent for controlling robot joint positions.
 
-  Displays a table of all movable joints with:
-  - Joint name and type
-  - Current position (updated in real-time)
-  - Position limits (min/max)
-  - Slider for setting target position
+  Shows a compact row per joint: its name and type, its current position
+  (updated in real time), and a slider between its limits for setting a target.
+  `only` picks the joints: `:all` movable joints by name, or a list of joint
+  names shown in that order.
 
   Controls are only enabled when the robot is armed. Moving a slider waits for
   the actuator to accept the command and shows the refusal if it doesn't, so a
@@ -31,6 +30,7 @@ defmodule BB.LiveView.Components.JointControl do
     {:ok,
      assign(socket,
        joints: [],
+       only: :all,
        armed: false,
        error_message: nil
      )}
@@ -58,7 +58,8 @@ defmodule BB.LiveView.Components.JointControl do
       if socket.assigns[:robot_module] != robot_module do
         case load_robot_data(robot_module) do
           {:ok, robot_struct, positions, armed} ->
-            joints = build_joint_data(robot_struct, positions)
+            only = Map.get(assigns, :only, socket.assigns.only)
+            joints = build_joint_data(robot_struct, positions, only)
 
             socket
             |> assign(:robot_module, robot_module)
@@ -84,60 +85,66 @@ defmodule BB.LiveView.Components.JointControl do
   def render(assigns) do
     ~H"""
     <div class="bb-joint-control">
-      <div class="bb-joint-header">
-        <span class={"bb-armed-badge #{if @armed, do: "armed", else: "disarmed"}"}>
-          {if @armed, do: "Armed", else: "Disarmed"}
-        </span>
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@title}</h2>
       </div>
 
-      <div :if={@error_message} class="bb-error-message" role="alert">
-        <span class="bb-error-icon">!</span>
-        <span>{@error_message}</span>
-      </div>
-
-      <div :if={@joints == []} class="bb-empty-state">
-        <p class="bb-empty-state-message">No movable joints found</p>
-      </div>
-
-      <div :if={@joints != []} class="bb-joint-table">
-        <div class="bb-joint-table-header">
-          <span class="bb-joint-col-name">Joint</span>
-          <span class="bb-joint-col-type">Type</span>
-          <span class="bb-joint-col-position">Position</span>
-          <span class="bb-joint-col-slider">Target</span>
+      <div class="bb-panel-body">
+        <div :if={@error_message} class="bb-error-message" role="alert">
+          <span class="bb-error-icon">!</span>
+          <span>{@error_message}</span>
         </div>
 
-        <div class="bb-joint-table-body">
-          <div
+        <div :if={@joints == []} class="bb-empty-state">
+          <p class="bb-empty-state-message">No movable joints found</p>
+        </div>
+
+        <p :if={@joints != [] and not @armed} class="bb-joint-hint" data-role="joints-hint">
+          Arm the robot to move joints.
+        </p>
+
+        <ul :if={@joints != []} class="bb-joint-list">
+          <li
             :for={joint <- @joints}
-            class={"bb-joint-row #{if joint.actuator == nil, do: "simulated", else: ""}"}
+            class="bb-joint"
+            data-role="joint"
+            data-joint={joint.name}
+            data-simulated={to_string(joint.actuator == nil)}
           >
-            <span class="bb-joint-col-name">
-              {joint.name}
-              <span :if={joint.actuator == nil} class="bb-sim-badge">sim</span>
-            </span>
-            <span class="bb-joint-col-type">{joint.type}</span>
-            <span class="bb-joint-col-position">{format_position(joint.position, joint.type)}</span>
-            <span class="bb-joint-col-slider">
-              <form id={"bb-set-position-#{joint.name}"} phx-change="set_position" phx-target={@myself}>
-                <span class="bb-limit-label">{format_limit(joint.lower_limit, joint.type)}</span>
-                <input type="hidden" name="joint" value={joint.name} />
-                <input
-                  type="range"
-                  name="value"
-                  class="bb-slider"
-                  min={slider_min(joint)}
-                  max={slider_max(joint)}
-                  step={slider_step(joint)}
-                  value={joint.position}
-                  disabled={not @armed}
-                  phx-debounce="16"
-                />
-                <span class="bb-limit-label">{format_limit(joint.upper_limit, joint.type)}</span>
-              </form>
-            </span>
-          </div>
-        </div>
+            <div class="bb-joint-heading">
+              <span class="bb-joint-name bb-mono">{joint.name}</span>
+              <span :if={joint.actuator == nil} class="bb-badge bb-badge-warning bb-joint-sim" title="No actuator: moves are simulated">
+                sim
+              </span>
+              <span class="bb-joint-type">{joint.type}</span>
+              <span class="bb-joint-value bb-mono" data-role="joint-position">
+                {format_position(joint.position, joint.type)}
+              </span>
+            </div>
+            <form
+              id={"bb-set-position-#{joint.name}"}
+              class="bb-joint-slider"
+              phx-change="set_position"
+              phx-target={@myself}
+            >
+              <input type="hidden" name="joint" value={joint.name} />
+              <input
+                type="range"
+                name="value"
+                class="bb-slider"
+                aria-label={"#{joint.name} target"}
+                min={slider_min(joint)}
+                max={slider_max(joint)}
+                step={slider_step(joint)}
+                value={joint.position}
+                disabled={not @armed}
+                phx-debounce="16"
+              />
+              <span class="bb-joint-limit bb-mono">{format_limit(joint.lower_limit, joint.type)}</span>
+              <span class="bb-joint-limit bb-mono">{format_limit(joint.upper_limit, joint.type)}</span>
+            </form>
+          </li>
+        </ul>
       </div>
     </div>
     """
@@ -163,23 +170,29 @@ defmodule BB.LiveView.Components.JointControl do
     end
   end
 
-  defp build_joint_data(robot_struct, positions) do
-    robot_struct.joints
-    |> Enum.filter(fn {_name, joint} -> movable_joint?(joint) end)
+  defp build_joint_data(robot_struct, positions, only) do
+    robot_struct
+    |> select_joints(only)
     |> Enum.map(fn {name, joint} ->
-      actuator = find_actuator_for_joint(robot_struct, name)
-      position = Map.get(positions, name, 0.0)
-
       %{
         name: name,
         type: joint.type,
-        position: position,
+        position: Map.get(positions, name, 0.0),
         lower_limit: get_limit(joint, :lower),
         upper_limit: get_limit(joint, :upper),
-        actuator: actuator
+        actuator: find_actuator_for_joint(robot_struct, name)
       }
     end)
-    |> Enum.sort_by(& &1.name)
+  end
+
+  defp select_joints(robot_struct, :all) do
+    robot_struct.joints
+    |> Enum.filter(fn {_name, joint} -> movable_joint?(joint) end)
+    |> Enum.sort_by(fn {name, _joint} -> name end)
+  end
+
+  defp select_joints(robot_struct, names) do
+    Enum.map(names, &{&1, Map.fetch!(robot_struct.joints, &1)})
   end
 
   defp movable_joint?(joint) do
@@ -267,11 +280,11 @@ defmodule BB.LiveView.Components.JointControl do
   defp format_limit(nil, _type), do: "∞"
 
   defp format_limit(limit, :prismatic) do
-    "#{round(limit * 1000)}"
+    "#{round(limit * 1000)} mm"
   end
 
   defp format_limit(limit, _type) do
-    "#{round(limit * 180 / :math.pi())}"
+    "#{round(limit * 180 / :math.pi())}°"
   end
 
   defp slider_min(%{lower_limit: nil}), do: -:math.pi()

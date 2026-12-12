@@ -4,256 +4,137 @@ SPDX-FileCopyrightText: 2025 James Harton
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# How to Customise Dashboard Layout
+# How to Customise the Dashboard's Screens
 
-Create a custom LiveView that uses BB.LiveView components with your own layout.
+Declare which screens your robot's dashboard has, and which panels go on
+each, in the robot module itself.
 
 ## Prerequisites
 
 - Completed [Your First Dashboard](../tutorials/01-your-first-dashboard.md)
-- Understanding of Phoenix LiveView
 
-## Step 1: Create a Custom LiveView
+## What you can and can't change
 
-Instead of using the built-in dashboard, create your own LiveView that uses individual components:
+Every dashboard has a status strip across the top — the robot's name, the
+screen tabs, the running commands and the safety pill — and an **Events**
+screen at the end. Neither can be configured, so every Beam Bots dashboard
+behaves the same way when you need to disarm it in a hurry.
+
+Everything between them is yours. A robot without a `dashboard` section gets
+two screens:
+
+- **Operate** — the 3D view (and a camera tab, if the robot has cameras) with
+  drive, commands and joints beside it.
+- **Tune** — the parameter editor, when the robot has parameters.
+
+## Step 1: Add the extension
 
 ```elixir
-# lib/my_app_web/live/robot_live.ex
-defmodule MyAppWeb.RobotLive do
-  use MyAppWeb, :live_view
+defmodule MyRobot do
+  use BB, extensions: [BB.LiveView.Dashboard]
 
-  alias BB.LiveView.Components.{Safety, JointControl, Visualisation, EventStream}
+  # ... topology, commands, parameters ...
+end
+```
 
-  @impl true
-  def mount(_params, _session, socket) do
-    robot_module = MyRobot
-    robot = robot_module.robot()
+If you use `mix format`, add `:bb_liveview` to `import_deps` in
+`.formatter.exs` so the DSL formats without parentheses.
 
-    # Subscribe to robot events
-    if connected?(socket) do
-      BB.subscribe(robot_module, [:state_machine])
-      BB.subscribe(robot_module, [:safety])
-      BB.subscribe(robot_module, [:sensor])
+## Step 2: Declare a split screen
+
+A split screen has a `main` region and a `side` region. The panels in `main`
+share one large view, with a tab for each; the panels in `side` stack beside
+it.
+
+```elixir
+dashboard do
+  screen :operate do
+    main do
+      visualisation()
+      camera :head_camera
     end
 
-    {:ok, assign(socket,
-      robot_module: robot_module,
-      robot: robot,
-      positions: initial_positions(robot)
-    )}
+    side do
+      commands [:home, :stow]
+      joints [:shoulder, :elbow]
+    end
   end
+end
+```
 
-  @impl true
+Declaring any screen replaces the defaults, so list every screen you want.
+The screens appear in the order you declare them, with **Events** after them.
+
+## Step 3: Declare a grid screen
+
+A grid screen lays its panels out in `columns` columns. Each panel takes
+`span: {columns, rows}` cells, `{1, 1}` by default.
+
+```elixir
+screen :monitor do
+  title "Wall"
+  layout :grid
+  columns 4
+
+  camera :head_camera, span: {2, 2}
+  event_stream filter: [:command], title: "Commands"
+  parameters [[:motion, :limits]]
+end
+```
+
+Grid panels go straight in the screen; `main` and `side` are only for split
+screens.
+
+## The panels
+
+| Panel | Argument | Shows |
+|---|---|---|
+| `visualisation()` | — | The 3D view |
+| `camera` | a camera sensor's name, or none for every camera | Live camera preview |
+| `commands` | command names, default all | Commands with their arguments, Run and Cancel |
+| `joints` | joint names, default every movable joint | Joint position sliders |
+| `parameters` | groups, default all — an atom for a top-level group or bridge, a list for a nested group | The parameter editor |
+| `drive()` | — | Hold-to-drive; needs the `:drive` option on `bb_dashboard` |
+| `event_stream` | `filter:` path prefixes | Live PubSub messages |
+| `panel` | a LiveComponent module | Your own panel, see below |
+
+Every panel takes `title:` and `span:`.
+
+Compiling the robot fails if a panel names a joint, command, sensor or
+parameter group the robot doesn't have, with the screen it is on.
+
+## Step 4: Add your own panel
+
+`panel` puts any LiveComponent on a screen. The dashboard draws the panel's
+frame and heading, and renders your component inside it with `id`,
+`robot_module` and whatever you put in `options:`.
+
+```elixir
+screen :monitor do
+  layout :grid
+
+  panel MyAppWeb.BatteryPanel, title: "Battery", options: [warn_below: 11.1]
+end
+```
+
+```elixir
+defmodule MyAppWeb.BatteryPanel do
+  use Phoenix.LiveComponent
+
   def render(assigns) do
     ~H"""
-    <div class="grid grid-cols-3 gap-4 p-4">
-      <div class="col-span-1">
-        <.live_component
-          module={Safety}
-          id="safety"
-          robot_module={@robot_module}
-          robot={@robot}
-        />
-      </div>
-
-      <div class="col-span-2">
-        <.live_component
-          module={Visualisation}
-          id="visualisation"
-          robot_module={@robot_module}
-          robot={@robot}
-        />
-      </div>
-
-      <div class="col-span-3">
-        <.live_component
-          module={JointControl}
-          id="joints"
-          robot_module={@robot_module}
-          robot={@robot}
-        />
-      </div>
-    </div>
+    <p>Warn below {@warn_below} V</p>
     """
   end
-
-  @impl true
-  def handle_info({:bb, [:sensor | path], %{payload: joint_state}}, socket) do
-    joint_name = List.last(path)
-    positions = Map.put(socket.assigns.positions, joint_name, hd(joint_state.positions))
-
-    send_update(Visualisation, id: "visualisation", event: {:positions_updated, positions})
-    send_update(JointControl, id: "joints", event: {:positions_updated, positions})
-
-    {:noreply, assign(socket, positions: positions)}
-  end
-
-  def handle_info({:bb, [:state_machine], %{payload: transition}}, socket) do
-    send_update(Safety, id: "safety", event: {:state_changed, transition.to})
-    {:noreply, socket}
-  end
-
-  def handle_info(_msg, socket), do: {:noreply, socket}
-
-  defp initial_positions(robot) do
-    robot.joints
-    |> Map.keys()
-    |> Map.new(fn name -> {name, 0.0} end)
-  end
 end
 ```
 
-## Step 2: Route to Your LiveView
+The dashboard only renders the screen on view — and on a split screen only
+the main panel whose tab is selected — so a panel is mounted afresh each time
+it comes into view. Read the state you need in `update/2` rather than
+expecting the component to have been listening all along.
 
-Add a route to your custom LiveView:
+## Linking to a screen
 
-```elixir
-# lib/my_app_web/router.ex
-scope "/", MyAppWeb do
-  pipe_through :browser
-  live "/robot", RobotLive
-end
-```
-
-The components still need the dashboard's JavaScript and CSS, which it
-loads from `/__bb_assets__/`. If you installed with
-`mix igniter.install bb_liveview`, your endpoint already serves them.
-Otherwise add this to your endpoint, before `Plug.Session`:
-
-```elixir
-# lib/my_app_web/endpoint.ex
-plug Plug.Static,
-  at: "/__bb_assets__",
-  from: {:bb_liveview, "priv/static"},
-  gzip: false
-```
-
-Don't plug `BB.LiveView.Plugs.Static` into the endpoint: it takes the file
-name from a route parameter, so outside the dashboard's own route it answers
-every request with a 404.
-
-## Step 3: Handle Component Events
-
-Components communicate through events. Handle them in your LiveView:
-
-```elixir
-@impl true
-def handle_info({:joint_position_changed, positions}, socket) do
-  # Slider was moved - update visualisation immediately
-  send_update(Visualisation, id: "visualisation", event: {:positions_updated, positions})
-  {:noreply, socket}
-end
-
-def handle_info({:command_result, result}, socket) do
-  # Command completed - show notification
-  {:noreply, put_flash(socket, :info, "Command result: #{inspect(result)}")}
-end
-```
-
-## Step 4: Select Components
-
-Use only the components you need:
-
-```elixir
-# Minimal control interface
-def render(assigns) do
-  ~H"""
-  <div class="flex gap-4">
-    <.live_component module={Safety} id="safety" robot_module={@robot_module} robot={@robot} />
-    <.live_component module={JointControl} id="joints" robot_module={@robot_module} robot={@robot} />
-  </div>
-  """
-end
-
-# Monitoring only (no control)
-def render(assigns) do
-  ~H"""
-  <div class="grid grid-cols-2 gap-4">
-    <.live_component module={Visualisation} id="vis" robot_module={@robot_module} robot={@robot} />
-    <.live_component module={EventStream} id="events" robot_module={@robot_module} />
-  </div>
-  """
-end
-```
-
-## Available Components
-
-| Component | Module | Purpose |
-|-----------|--------|---------|
-| Safety | `BB.LiveView.Components.Safety` | Arm/disarm controls |
-| JointControl | `BB.LiveView.Components.JointControl` | Position sliders |
-| Visualisation | `BB.LiveView.Components.Visualisation` | 3D view |
-| EventStream | `BB.LiveView.Components.EventStream` | Message monitor |
-| Command | `BB.LiveView.Components.Command` | Command forms |
-| Parameters | `BB.LiveView.Components.Parameters` | Parameter editor |
-
-## Component Props
-
-All components require:
-- `id` - Unique identifier for LiveComponent
-- `robot_module` - Your robot module (e.g., `MyRobot`)
-- `robot` - The compiled robot struct from `robot_module.robot()`
-
-## Styling
-
-Components use Tailwind CSS classes. Override styles by:
-
-1. Adding custom CSS after the BB assets
-2. Using CSS specificity to override defaults
-3. Wrapping components in custom containers
-
-```heex
-<div class="my-custom-wrapper">
-  <.live_component module={Safety} id="safety" ... />
-</div>
-```
-
-## Common Patterns
-
-### Responsive Layout
-
-```heex
-<div class="flex flex-col lg:flex-row gap-4">
-  <div class="lg:w-1/3">
-    <.live_component module={Safety} ... />
-    <.live_component module={JointControl} ... />
-  </div>
-  <div class="lg:w-2/3">
-    <.live_component module={Visualisation} ... />
-  </div>
-</div>
-```
-
-### Tabbed Interface
-
-```heex
-<div>
-  <div class="tabs">
-    <button phx-click="tab" phx-value-tab="control">Control</button>
-    <button phx-click="tab" phx-value-tab="monitor">Monitor</button>
-  </div>
-
-  <%= case @tab do %>
-    <% "control" -> %>
-      <.live_component module={JointControl} ... />
-    <% "monitor" -> %>
-      <.live_component module={EventStream} ... />
-  <% end %>
-</div>
-```
-
-## Troubleshooting
-
-### Components not updating
-
-Ensure you're:
-1. Subscribed to the correct PubSub channels
-2. Forwarding events with `send_update/3`
-3. Using unique component IDs
-
-### 3D visualisation not rendering
-
-Check that:
-1. The Three.js assets are being served
-2. The component has a container with height
-3. WebGL is available in the browser
+Each screen has its own URL: `?screen=monitor` opens the dashboard on the
+**monitor** screen.

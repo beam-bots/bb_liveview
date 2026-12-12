@@ -89,6 +89,13 @@ defmodule BB.LiveView.DashboardTest do
       )
     end
 
+    test "refuses a joint that has no single position to set" do
+      assert_dsl_error(
+        "screen :s do\n side do\n joints [:slide]\n end\n end",
+        "no movable joint named `:slide`"
+      )
+    end
+
     test "refuses a command the robot doesn't have" do
       assert_dsl_error(
         "screen :s do\n side do\n commands [:fly]\n end\n end",
@@ -193,6 +200,16 @@ defmodule BB.LiveView.DashboardTest do
                 type :fixed
 
                 link :tool_link do
+                end
+              end
+
+              joint :slide do
+                type :planar
+
+                axis do
+                end
+
+                link :carriage_link do
                 end
               end
             end

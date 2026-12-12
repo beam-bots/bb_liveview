@@ -29,26 +29,54 @@ do. `BB.LiveView.Plugs.Static` reads the file from a route parameter, so it
 can't be plugged into an endpoint. `documentation/topics/` explains this
 for users.
 
+### Screens DSL (`lib/bb/live_view/dashboard.ex`)
+
+`BB.LiveView.Dashboard` is a Spark extension (`use BB, extensions:
+[BB.LiveView.Dashboard]`) with one `dashboard` section of `screen`s. A
+screen is `:split` (`main` and `side` regions) or `:grid` (bare panels with
+`span: {columns, rows}`). Every panel entity targets
+`BB.LiveView.Dashboard.Panel`, told apart by `type` (set with
+`auto_set_fields`); `panel Module` is a host-supplied LiveComponent.
+
+`Transformers.ValidateDashboard` checks layouts and that panels name real
+movable joints, commands, sensors and parameter groups/bridges. It is a
+transformer, not a verifier, because Spark verifiers only warn.
+
+`Dashboard.screens/2` is what the LiveView renders: the declared screens, or
+`default_screens/1` (Operate, plus Tune when the robot has parameters),
+followed by the fixed Events screen. `:events` is reserved.
+
 ### Dashboard (`lib/bb/live_view/dashboard_live.ex`)
 
 Main LiveView that:
-- Subscribes to robot PubSub channels (`:state_machine`, `:sensor`, `:param`)
-- Routes messages to appropriate components via `send_update/3`
-- Renders the dashboard layout with all widget components
+- Subscribes to robot PubSub channels (`:state_machine`, `:sensor`, `:param`, `:command`)
+- Renders the status strip (connection, screen tabs, `RunningCommands`,
+  `Safety`, theme toggle) and the screen named by `?screen=`
+- Renders only the active screen, and on a split screen only the selected
+  `main` panel (plus every `Cameras` panel, hidden, so it can stop its
+  watches). Panel ids are `"<screen>-<type>"`, with `-2`, `-3`… for repeats.
+- Routes messages to the rendered panels of each type via `send_update/3`
+  (`send_panels/4`); `send_update` to an unrendered component raises
+- Changes screen in two steps when the current screen has cameras: it tells
+  them `visible: false` first, because a LiveComponent has no terminate
+  callback to stop its watches
 
 ### Components (`lib/bb/live_view/components/`)
 
-Seven LiveComponents, each handling a specific concern:
-
 | Component | File | Purpose |
 |-----------|------|---------|
-| Safety | `safety.ex` | Arm/disarm controls, safety state display |
+| Safety | `safety.ex` | The status strip's safety pill; re-reads `BB.Safety.state/1` on every transition and arms/disarms with `start_async` |
+| RunningCommands | `running_commands.ex` | The status strip's running commands, from `BB.Command.list/1` |
 | JointControl | `joint_control.ex` | Joint sliders with position feedback |
 | Visualisation | `visualisation.ex` | 3D robot view (Three.js) |
 | EventStream | `event_stream.ex` | PubSub message monitor |
 | Command | `command.ex` | Command execution forms |
 | Parameters | `parameters.ex` | Runtime parameter editor |
 | Cameras | `cameras.ex` | Camera discovery and WebRTC previews |
+| Drive | `drive.ex` | Hold-to-drive, when `bb_dashboard` has `:drive` |
+
+Panels take their DSL selection as `only` (joints, commands, parameter
+groups, camera) or `filter` (event stream).
 
 ### JavaScript (`assets/js/`)
 
@@ -288,6 +316,7 @@ Key dependencies:
 |------|-------|
 | Router macro | `lib/bb/live_view/router.ex` |
 | Main LiveView | `lib/bb/live_view/dashboard_live.ex` |
+| Screens DSL | `lib/bb/live_view/dashboard.ex`, `lib/bb/live_view/dashboard/` |
 | Components | `lib/bb/live_view/components/*.ex` |
 | Shared components | `lib/bb/live_view/components.ex` |
 | Layouts | `lib/bb/live_view/layouts.ex` |
@@ -299,7 +328,7 @@ Key dependencies:
 | JS hooks | `assets/js/hooks/*.js` |
 | JS tests | `assets/test/**/*.test.js` |
 | Three.js code | `assets/js/visualisation/*.js` |
-| CSS | `assets/css/dashboard.css` |
+| CSS | `assets/css/dashboard.css` (imports `base.css` tokens, `shell.css`, `components/*.css`) |
 | Built assets | `priv/static/` |
 | Dev server | `dev/` |
 

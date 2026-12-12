@@ -178,7 +178,7 @@ bb_dashboard "/robot",
 
 - Nothing is captured until you press **Take control**, and never while typing in a form field
 - Hold the arrow keys, WASD (by position, so any keyboard layout) or the on-screen pad for throttle and turn
-- While a key is held the browser sends a tick 20 times a second (`:rate`), and `publish(robot, throttle, turn)` is called with each in -1..1; `stop(robot)` is called when you let go, release control, or the window loses focus
+- While a key is held the browser sends a tick 20 times a second (`:rate`), and `publish(robot, throttle, turn)` is called with each in -1..1; `stop(robot)` is called when you let go, release control (**Release** or Esc), or the window loses focus
 - The same contract as bb_tui's drive extension, so one pair of functions serves both
 
 Ticks stop arriving if the browser goes away, so `publish` should keep the robot moving only briefly after each one. See `BB.LiveView.Drive`.

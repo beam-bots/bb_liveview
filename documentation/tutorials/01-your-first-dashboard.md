@@ -160,7 +160,7 @@ Click **Disarm** in the safety pill to stop the robot. Joint sliders become disa
 Shows the robot's safety state, read from `BB.Safety`, and the one action
 that state allows:
 - **Arm** when disarmed, **Disarm** when armed
-- **Force disarm…**, with a confirmation, when disarming failed
+- **Force disarm…**, with a confirmation, when the robot has latched an error
 - An error message if arming or disarming fails
 
 ### Joint Control Component

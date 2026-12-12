@@ -179,7 +179,7 @@ Shows the robot's safety state in the status strip, with the one action that sta
 
 - **Disarmed** - Robot is safe, no motion possible; **Arm**
 - **Armed** - Robot is ready to accept commands; **Disarm**
-- **Error** - Disarming failed; **Force disarm…**, after a confirmation
+- **Error** - A disarm failed or the robot's supervision gave up, so hardware may not be safe; **Force disarm…**, after a confirmation
 
 ### Joint Control
 

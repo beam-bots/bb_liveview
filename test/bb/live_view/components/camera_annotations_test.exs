@@ -210,10 +210,6 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       :ok
     end
 
-    # DashboardLive keeps a single list of watched camera topics, which each
-    # Cameras panel replaces with its own, so only the panel that reported
-    # last has its annotations forwarded.
-    @tag :skip
     test "each get the annotations for their own camera", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/two_camera_robot?screen=watch")
       allow(Cameras, self(), view.pid)

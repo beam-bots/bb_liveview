@@ -30,7 +30,7 @@ defmodule BB.LiveView.Components.CamerasTest do
     def mount(_params, %{"only" => only}, socket), do: {:ok, assign(socket, :only, only)}
 
     @impl Phoenix.LiveView
-    def handle_info({:watched_camera_topics, _topics}, socket), do: {:noreply, socket}
+    def handle_info({:watched_camera_topics, _id, _topics}, socket), do: {:noreply, socket}
 
     @impl Phoenix.LiveView
     def render(assigns) do

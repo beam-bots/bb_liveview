@@ -19,7 +19,7 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
 
   alias BB.Dsl.{Bridge, Command, Joint, Link, ParamGroup}
   alias BB.LiveView.Dashboard.{Panel, Screen}
-  alias Spark.Dsl.Transformer
+  alias Spark.Dsl.{Entity, Transformer}
   alias Spark.Error.DslError
 
   @reserved_screens [:events]
@@ -166,7 +166,7 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
     DslError.exception(
       module: Transformer.get_persisted(dsl, :module),
       path: [:dashboard, :screen, screen],
-      location: Spark.Dsl.Entity.anno(entity),
+      location: Entity.anno(entity),
       message: message
     )
   end

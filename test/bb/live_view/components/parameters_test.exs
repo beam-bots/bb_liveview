@@ -12,6 +12,7 @@ defmodule BB.LiveView.Components.ParametersTest do
   alias BB.LiveView.DashboardRobot
   alias BB.LiveView.ParameterRobot
   alias BB.Parameter
+  alias BB.Test.ParameterBridge
 
   @tune "/parameter_robot?screen=tune"
 
@@ -605,6 +606,6 @@ defmodule BB.LiveView.Components.ParametersTest do
 
     ParameterRobot
     |> BB.Process.whereis(:flight)
-    |> BB.Test.ParameterBridge.set_remote_params(%{"PITCH_RATE_P" => 0.1})
+    |> ParameterBridge.set_remote_params(%{"PITCH_RATE_P" => 0.1})
   end
 end

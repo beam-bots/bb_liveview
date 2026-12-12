@@ -32,6 +32,7 @@ defmodule BB.LiveView.DashboardLive do
   alias BB.LiveView.Components.Visualisation
   alias BB.LiveView.Dashboard
   alias BB.LiveView.Dashboard.{Panel, Screen}
+  alias BB.Robot.Runtime
 
   @joint_state_throttle_ms 33
 
@@ -588,7 +589,7 @@ defmodule BB.LiveView.DashboardLive do
   end
 
   defp robot_state(robot) do
-    BB.Robot.Runtime.state(robot)
+    Runtime.state(robot)
   catch
     :exit, _reason -> :disarmed
   end

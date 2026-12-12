@@ -9,7 +9,12 @@
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { buildRobot, createScene } from "../visualisation/scene_builder.js";
+import {
+  applySceneTheme,
+  buildRobot,
+  createScene,
+} from "../visualisation/scene_builder.js";
+import { sceneTheme } from "../visualisation/theme.js";
 
 /**
  * Auto-frame the camera to fit the robot in view.
@@ -47,6 +52,30 @@ function frameRobot(camera, controls, robot) {
   controls.update();
 }
 
+/**
+ * Read the scene palette from the current theme's design tokens. Each token is
+ * resolved through a 2D canvas, which serialises any CSS colour the browser
+ * understands (including `oklch()`) to hex or `rgba()`.
+ */
+function readTheme() {
+  const style = getComputedStyle(document.documentElement);
+  const context = document.createElement("canvas").getContext("2d");
+
+  const resolve = (token) => {
+    const value = style.getPropertyValue(token).trim();
+    if (!value) return "";
+    context.fillStyle = "#000000";
+    context.fillStyle = value;
+    return context.fillStyle;
+  };
+
+  return sceneTheme({
+    feed: resolve("--bb-feed"),
+    line: resolve("--bb-line"),
+    lineStrong: resolve("--bb-line-strong"),
+  });
+}
+
 export const Visualisation = {
   mounted() {
     this.initVisualisation();
@@ -57,117 +86,84 @@ export const Visualisation = {
   },
 
   initVisualisation() {
-    // Get initial data from data attributes
-    const topologyData = this.el.dataset.topology;
-    const positionsData = this.el.dataset.positions;
-    const robotName = this.el.dataset.robotName || "Robot Visualisation";
-
     let topology = null;
     let positions = {};
 
     try {
-      if (topologyData) {
-        topology = JSON.parse(topologyData);
-      }
-      if (positionsData) {
-        positions = JSON.parse(positionsData);
-      }
+      topology = JSON.parse(this.el.dataset.topology || "null");
+      positions = JSON.parse(this.el.dataset.positions || "{}");
     } catch (e) {
       console.error("Failed to parse visualisation data:", e);
       this.showError("Failed to load robot data");
       return;
     }
 
-    // Create container structure
-    this.el.innerHTML = `
-      <div class="bb-vis">
-        <div class="bb-vis-header">
-          <span class="bb-vis-title">${robotName}</span>
-          <div class="bb-vis-controls">
-            <button class="bb-button bb-button-outline bb-vis-reset" title="Reset camera view">
-              Reset View
-            </button>
-          </div>
-        </div>
-        <div class="bb-vis-container"></div>
-      </div>
-    `;
+    const width = this.el.clientWidth || 1;
+    const height = this.el.clientHeight || 1;
 
-    const container = this.el.querySelector(".bb-vis-container");
-    const resetViewBtn = this.el.querySelector(".bb-vis-reset");
-
-    // Get dimensions
-    const width = container.clientWidth || 600;
-    const height = 400;
-
-    // Create renderer
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.appendChild(this.renderer.domElement);
+    this.el.replaceChildren(this.renderer.domElement);
 
-    // Create scene and camera
-    const { scene, camera } = createScene(width, height);
+    const { scene, camera } = createScene(width, height, readTheme());
     this.scene = scene;
     this.camera = camera;
 
     // IMPORTANT: camera.up must be set BEFORE creating OrbitControls
     this.camera.up.set(0, 0, 1);
 
-    // Add orbit controls
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.05;
     this.controls.target.set(0, 0, 0);
     this.controls.update();
 
-    // Build robot from topology
     this.robot = null;
     if (topology) {
       this.robot = buildRobot(topology, positions);
       this.scene.add(this.robot);
-
-      // Auto-frame the robot
       frameRobot(this.camera, this.controls, this.robot);
     }
 
-    // Store initial camera position for reset
     this.initialCameraPosition = this.camera.position.clone();
     this.initialControlsTarget = this.controls.target.clone();
 
-    // Reset view button
-    resetViewBtn.addEventListener("click", () => {
+    this.onResetView = () => {
       this.camera.position.copy(this.initialCameraPosition);
       this.controls.target.copy(this.initialControlsTarget);
       this.controls.update();
-    });
+    };
+    this.el.addEventListener("bb:reset-view", this.onResetView);
 
-    // Animation loop
     this.animationId = null;
     this.animate();
 
-    // Handle position updates from server
     this.handleEvent("positions_updated", ({ positions }) => {
       if (this.robot && positions) {
         this.robot.setJointValues(positions);
       }
     });
 
-    // Handle window resize
-    this.resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width: newWidth } = entry.contentRect;
-        if (newWidth > 0) {
-          const newHeight = 400;
-          this.camera.aspect = newWidth / newHeight;
-          this.camera.updateProjectionMatrix();
-          this.renderer.setSize(newWidth, newHeight);
-        }
+    this.resizeObserver = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) {
+        this.camera.aspect = width / height;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(width, height, false);
       }
     });
-    this.resizeObserver.observe(container);
+    this.resizeObserver.observe(this.el);
+
+    this.themeObserver = new MutationObserver(() => {
+      applySceneTheme(this.scene, readTheme());
+    });
+    this.themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
   },
 
   animate() {
@@ -177,11 +173,11 @@ export const Visualisation = {
   },
 
   showError(message) {
-    this.el.innerHTML = `
-      <div class="bb-vis bb-vis-error">
-        <span class="bb-vis-error-message">${message}</span>
-      </div>
-    `;
+    const error = document.createElement("div");
+    error.className = "bb-error-message";
+    error.setAttribute("role", "alert");
+    error.textContent = message;
+    this.el.replaceChildren(error);
   },
 
   cleanup() {
@@ -192,6 +188,14 @@ export const Visualisation = {
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
+    }
+    if (this.themeObserver) {
+      this.themeObserver.disconnect();
+      this.themeObserver = null;
+    }
+    if (this.onResetView) {
+      this.el.removeEventListener("bb:reset-view", this.onResetView);
+      this.onResetView = null;
     }
     if (this.controls) {
       this.controls.dispose();

@@ -172,39 +172,42 @@ function mapJointType(type) {
 }
 
 /**
- * Create a default scene with lighting for the robot.
+ * Create a default scene with lighting for the robot. The background, grid and
+ * light levels come from the theme; see `applySceneTheme`.
  *
  * @param {number} width - Canvas width
  * @param {number} height - Canvas height
+ * @param {Object} theme - Scene palette from `sceneTheme`
  * @returns {Object} { scene, camera }
  */
-export function createScene(width, height) {
+export function createScene(width, height, theme) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xf5f5f5);
 
-  // Add grid helper - rotate from XZ plane (Y-up default) to XY plane (Z-up)
-  const gridHelper = new THREE.GridHelper(2, 20, 0xcccccc, 0xe0e0e0);
-  gridHelper.rotation.x = Math.PI / 2;
-  scene.add(gridHelper);
-
-  // Add axis helper
   const axisHelper = new THREE.AxesHelper(0.5);
   scene.add(axisHelper);
 
-  // Ambient light
-  const ambientLight = new THREE.AmbientLight(0x404040, 1);
+  const ambientLight = new THREE.AmbientLight(0x404040);
   scene.add(ambientLight);
 
-  // Directional light (sun-like)
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+  const directionalLight = new THREE.DirectionalLight(0xffffff);
   directionalLight.position.set(5, 5, 5);
   directionalLight.castShadow = true;
   scene.add(directionalLight);
 
-  // Secondary directional light for fill
-  const fillLight = new THREE.DirectionalLight(0xffffff, 0.5);
+  const fillLight = new THREE.DirectionalLight(0xffffff);
   fillLight.position.set(-3, 3, -3);
   scene.add(fillLight);
+
+  // Held by reference rather than looked up by name, which a robot link of
+  // the same name would shadow.
+  scene.userData.environment = {
+    ambientLight,
+    directionalLight,
+    fillLight,
+    grid: null,
+  };
+
+  applySceneTheme(scene, theme);
 
   // Camera - positioned for Z-up view
   const camera = new THREE.PerspectiveCamera(50, width / height, 0.01, 100);
@@ -213,4 +216,33 @@ export function createScene(width, height) {
   camera.lookAt(0, 0, 0);
 
   return { scene, camera };
+}
+
+/**
+ * Set a scene's background, grid and light levels from a theme. Safe to call
+ * again when the theme changes.
+ *
+ * @param {THREE.Scene} scene - Scene made by `createScene`
+ * @param {Object} theme - Scene palette from `sceneTheme`
+ */
+export function applySceneTheme(scene, theme) {
+  const environment = scene.userData.environment;
+
+  scene.background = new THREE.Color(theme.background);
+
+  // GridHelper bakes its colours into vertex colours, so a new palette needs
+  // a new grid rather than an edited one.
+  if (environment.grid) {
+    scene.remove(environment.grid);
+    environment.grid.dispose();
+  }
+
+  // Rotated from the XZ plane (Y-up default) to the XY plane (Z-up).
+  environment.grid = new THREE.GridHelper(2, 20, theme.gridCentre, theme.grid);
+  environment.grid.rotation.x = Math.PI / 2;
+  scene.add(environment.grid);
+
+  environment.ambientLight.intensity = theme.ambientIntensity;
+  environment.directionalLight.intensity = theme.keyIntensity;
+  environment.fillLight.intensity = theme.fillIntensity;
 }

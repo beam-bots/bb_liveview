@@ -15,6 +15,7 @@ defmodule Dev.Application do
         id: BB.Supervisor,
         start: {BB.Supervisor, :start_link, [Dev.TestRobot]}
       },
+      {Task, &seed_remote_parameters/0},
       DevWeb.Endpoint
     ]
 
@@ -26,5 +27,15 @@ defmodule Dev.Application do
   def config_change(changed, _new, removed) do
     DevWeb.Endpoint.config_change(changed, removed)
     :ok
+  end
+
+  defp seed_remote_parameters do
+    Dev.TestRobot
+    |> BB.Process.whereis(:flight)
+    |> BB.Test.ParameterBridge.set_remote_params(%{
+      "PITCH_RATE_P" => 0.15,
+      "ROLL_RATE_P" => 0.15,
+      "YAW_RATE_P" => 0.2
+    })
   end
 end

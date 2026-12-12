@@ -8,12 +8,62 @@ defmodule Dev.TestRobot do
 
   Based on the WidowX-200 5-DOF robot arm kinematic structure but without
   any hardware controllers - purely for UI testing and visualization.
+
+  Its dashboard declares every panel the dashboard has, all together on the
+  **Kitchen sink** screen, with commands, a remote parameter bridge and a
+  tracker drawing over the camera so each panel has something to show.
   """
-  use BB
+  use BB, extensions: [BB.LiveView.Dashboard]
   import BB.Unit
 
   settings do
     name(:test_robot)
+  end
+
+  commands do
+    category :motion do
+      concurrency_limit(1)
+    end
+
+    category :lights do
+      concurrency_limit(2)
+    end
+
+    command :patrol do
+      handler(BB.LiveView.CommandRobot.RunForever)
+      allowed_states([:disarmed, :idle])
+      category(:motion)
+    end
+
+    command :wander do
+      handler(BB.LiveView.CommandRobot.RunForever)
+      allowed_states([:disarmed, :idle])
+      category(:motion)
+    end
+
+    command :home do
+      handler(BB.LiveView.CommandRobot.Echo)
+      category(:motion)
+    end
+
+    command :blink do
+      handler(BB.LiveView.CommandRobot.RunForever)
+      allowed_states([:disarmed, :idle])
+      category(:lights)
+    end
+
+    command :say do
+      handler(BB.LiveView.CommandRobot.Echo)
+      allowed_states([:disarmed, :idle])
+
+      argument :message, :string do
+        required(true)
+      end
+
+      argument :times, :integer do
+        default(1)
+      end
+    end
   end
 
   parameters do
@@ -47,6 +97,49 @@ defmodule Dev.TestRobot do
       param(:label, type: :string, default: "drive")
       param(:boost, type: :float, default: 1.5, min: 1.0, max: 3.0)
     end
+
+    # Its remote parameters are set by `Dev.Application` once it is running.
+    bridge(:flight, BB.Test.ParameterBridge)
+  end
+
+  dashboard do
+    screen :operate do
+      main do
+        visualisation()
+        camera(:head_camera)
+      end
+
+      side do
+        drive()
+        commands()
+        joints()
+      end
+    end
+
+    screen :tune do
+      main do
+        parameters()
+      end
+    end
+
+    screen :kitchen_sink do
+      title("Kitchen sink")
+      layout(:grid)
+      columns(4)
+
+      visualisation(span: {2, 2})
+      camera(:head_camera, span: {2, 2})
+      commands(span: {2, 1})
+      drive()
+      panel(DevWeb.KitchenSinkPanel,
+        title: "Custom panel",
+        options: [greeting: "Hello from a custom panel"]
+      )
+
+      joints([:waist, :shoulder, :elbow])
+      parameters([:balance, :flight], span: {3, 1})
+      event_stream(filter: [:command, :sensor], title: "Commands and sensors", span: {4, 1})
+    end
   end
 
   topology do
@@ -54,6 +147,7 @@ defmodule Dev.TestRobot do
       # A real `bb_camera` camera with no hardware behind it, previewed over
       # WebRTC exactly as a USB camera would be.
       sensor(:head_camera, {BB.Camera.Synthetic, width: 640, height: 480, clock: {:rate, 30}})
+      sensor(:tracker, {Dev.Tracker, camera: [:base_link, :head_camera]})
 
       visual do
         origin do

@@ -145,6 +145,55 @@
   overflow: auto;
 }
 
+/* The frame a panel component draws inside the dashboard's `.bb-panel`.
+   The component's own root element, which LiveView requires, sits between
+   them, so it is taken out of the layout. */
+.bb-panel > :has(> .bb-panel-frame) {
+  display: contents;
+}
+
+.bb-panel-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Cells sit side by side, divided by a rule, and wrap into rows when the
+   panel is too narrow for them. Each cell draws its rule on its left, and
+   the row is pulled left by a cell's padding so that the rule before each
+   row's first cell falls outside, where it is clipped. */
+.bb-panel-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  row-gap: 14px;
+  height: 100%;
+  margin-left: -14px;
+  overflow: hidden;
+}
+
+.bb-panel-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 14px;
+  padding-right: 14px;
+  box-shadow: -1.5px 0 0 var(--bb-line);
+}
+
+.bb-panel-cell > .bb-badge {
+  align-self: flex-start;
+}
+
+.bb-panel-cell-label {
+  margin: 0;
+  font: 700 12px var(--bb-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bb-muted);
+}
+
 /* Buttons */
 
 .bb-button {

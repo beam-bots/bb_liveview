@@ -140,5 +140,14 @@ defmodule BB.LiveView.DashboardLiveTest do
       |> assert_has("[data-panel=monitor-custom] [data-role=note]", text: "hello")
       |> assert_has("[data-panel=monitor-parameters] .bb-parameters")
     end
+
+    test "a panel module that isn't available says so, and the rest still render", %{conn: conn} do
+      conn
+      |> visit("/dashboard_robot?screen=monitor")
+      |> assert_has("[data-panel=monitor-custom-2] [role=alert]",
+        text: "BB.LiveView.DashboardRobot.Missing isn't available."
+      )
+      |> assert_has("[data-panel=monitor-custom] [data-role=note]", text: "hello")
+    end
   end
 end

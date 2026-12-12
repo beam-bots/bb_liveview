@@ -23,7 +23,6 @@ spark_locals_without_parens = [
   layout: 1,
   main: 0,
   main: 1,
-  options: 1,
   panel: 1,
   panel: 2,
   parameters: 0,

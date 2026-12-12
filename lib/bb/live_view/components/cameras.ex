@@ -47,10 +47,9 @@ defmodule BB.LiveView.Components.Cameras do
   ## Annotations
 
   Estimators nested under a camera publish beneath its topic. Whenever the
-  set of watched cameras changes, this component tells the dashboard their
-  topics with `{:watched_camera_topics, id, topics}`, sent to its own process,
-  and the dashboard forwards only the sensor messages published beneath one
-  of them, as `{:sensor_message, path, message}`. One whose payload
+  set of watched cameras changes, this component watches their topics with
+  `BB.LiveView.Panel.watch/3`, with no refresh rate, so the dashboard hands
+  it every message published beneath one of them. One whose payload
   `BB.LiveView.Camera.annotation/1` can draw becomes a layer over that
   camera's video: one layer per publishing path, labelled with the path's
   last element. Each message is pushed to the camera's `CameraPlayer` hook as
@@ -116,6 +115,7 @@ defmodule BB.LiveView.Components.Cameras do
   use Phoenix.LiveComponent
 
   alias BB.LiveView.Camera
+  alias BB.LiveView.Panel
 
   @retry_ms 2_000
 
@@ -131,7 +131,6 @@ defmodule BB.LiveView.Components.Cameras do
        sessions: %{},
        view: :single,
        visible: true,
-       watched_topics: [],
        watches: %{},
        webrtc?: false
      )}
@@ -146,12 +145,13 @@ defmodule BB.LiveView.Components.Cameras do
     {:ok, handle_stream_event(socket, find_stream_event(socket, message))}
   end
 
-  def update(%{event: {:sensor_message, _path, %BB.Message{node: node}}}, socket)
-      when node != node(),
-      do: {:ok, socket}
-
-  def update(%{event: {:sensor_message, path, message}}, socket) do
-    {:ok, annotate(socket, path, message)}
+  # A message from another node carries another clock's `monotonic_time`.
+  def update(%{event: {:messages, messages}}, socket) do
+    {:ok,
+     Enum.reduce(messages, socket, fn
+       {_path, %BB.Message{node: node}}, socket when node != node() -> socket
+       {path, message}, socket -> annotate(socket, path, message)
+     end)}
   end
 
   def update(%{event: {:retry, name, session}}, socket) do
@@ -504,20 +504,17 @@ defmodule BB.LiveView.Components.Cameras do
     put_watches(socket, Map.put(socket.assigns.watches, name, watch))
   end
 
-  # Every change to the watches goes through here, so the dashboard always
-  # knows which topics to forward sensor messages from - and hears about it
-  # only when that changes, not on every re-watch.
-  defp put_watches(socket, watches) do
+  # Every change to the watches goes through here, and so does every update,
+  # through `sync_watches/1`, so the dashboard always knows which topics to
+  # forward sensor messages from. The first update stops a previous robot's
+  # watches before it has assigned the panel's id, when there is nothing for
+  # the dashboard to know yet.
+  defp put_watches(%{assigns: %{id: _id}} = socket, watches) do
     socket = assign(socket, :watches, watches)
-    topics = watched_topics(socket.assigns)
-
-    if topics == socket.assigns.watched_topics do
-      socket
-    else
-      send(self(), {:watched_camera_topics, socket.assigns.id, topics})
-      assign(socket, :watched_topics, topics)
-    end
+    Panel.watch(socket, watched_topics(socket.assigns), nil)
   end
+
+  defp put_watches(socket, watches), do: assign(socket, :watches, watches)
 
   defp resolve(socket, name) do
     socket.assigns.cameras

@@ -31,6 +31,7 @@ defmodule BB.LiveView.Dashboard do
 
             camera :head_camera, span: {2, 2}
             event_stream filter: [:command]
+            panel {BB.LiveView.Panel.PowerState, sensor: :battery}
             panel MyAppWeb.WeatherPanel
           end
 
@@ -55,7 +56,8 @@ defmodule BB.LiveView.Dashboard do
   A robot without a `dashboard` section gets `default_screens/1`.
 
   Compiling the robot fails if a panel names a joint, command, sensor or
-  parameter group the robot doesn't declare.
+  parameter group the robot doesn't declare. To write a panel of your own,
+  see `BB.LiveView.Panel`.
   """
 
   alias BB.LiveView.Dashboard.{Panel, Region, Screen}
@@ -179,17 +181,28 @@ defmodule BB.LiveView.Dashboard do
   @custom %Spark.Dsl.Entity{
     name: :panel,
     describe: """
-    Any `Phoenix.LiveComponent` of your own. It is given `robot_module` and
-    the `options` as assigns.
+    A panel module: one of `bb_liveview`'s own, such as
+    `BB.LiveView.Panel.PowerState`, or one you write with `use
+    BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
+    and `robot_module`. They're checked against the module's
+    `options_schema/0`, if it has one, and an option called `sensor` must
+    name one of the robot's sensors.
     """,
-    examples: ["panel MyAppWeb.WeatherPanel", "panel MyAppWeb.Gauge, options: [signal: :battery]"],
+    examples: [
+      "panel MyAppWeb.WeatherPanel",
+      "panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: \"Battery\""
+    ],
     target: Panel,
     args: [:component],
     auto_set_fields: [type: :custom],
+    transform: {Panel, :split_component, []},
     schema:
       [
-        component: [type: :atom, required: true, doc: "The LiveComponent to render."],
-        options: [type: :keyword_list, default: [], doc: "Extra assigns for the component."]
+        component: [
+          type: {:or, [:atom, {:tuple, [:atom, :keyword_list]}]},
+          required: true,
+          doc: "The panel module, or `{module, options}`."
+        ]
       ] ++ @common_schema
   }
 
@@ -247,6 +260,7 @@ defmodule BB.LiveView.Dashboard do
   @dashboard %Spark.Dsl.Section{
     name: :dashboard,
     describe: "The screens of the robot's `bb_liveview` dashboard.",
+    imports: [BB.Unit],
     entities: [@screen]
   }
 

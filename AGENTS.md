@@ -36,10 +36,20 @@ for users.
 screen is `:split` (`main` and `side` regions) or `:grid` (bare panels with
 `span: {columns, rows}`). Every panel entity targets
 `BB.LiveView.Dashboard.Panel`, told apart by `type` (set with
-`auto_set_fields`); `panel Module` is a host-supplied LiveComponent.
+`auto_set_fields`); `panel Module` or `panel {Module, opts}` is a panel
+module (see Panels below), split into `component` and `options` by the
+entity's `transform`. The section imports `BB.Unit`, for `refresh_rate:
+~u(2 hertz)`.
 
 `Transformers.ValidateDashboard` checks layouts and that panels name real
-movable joints, commands, sensors and parameter groups/bridges. It is a
+movable joints, commands, sensors and parameter groups/bridges. A panel
+module's options are checked against its `options_schema/0`, and an option
+called `sensor` must name a sensor — but only if `Code.ensure_compiled/1`
+can load the module. One from an app compiled after the robot, or defined
+later in the robot's file, isn't checked until it renders; the robot records
+no compile-time dependency on it either, so `DashboardLive` checks options
+again when it builds the panels and shows a panel whose options don't suit
+(or whose module isn't loaded) as an error rather than crashing. It is a
 transformer, not a verifier, because Spark verifiers only warn.
 
 `Dashboard.screens/2` is what the LiveView renders: the declared screens, or
@@ -56,7 +66,9 @@ Main LiveView that:
   `main` panel (plus every `Cameras` panel, hidden, so it can stop its
   watches). Panel ids are `"<screen>-<type>"`, with `-2`, `-3`… for repeats.
 - Routes messages to the rendered panels of each type via `send_update/3`
-  (`send_panels/4`); `send_update` to an unrendered component raises
+  (`send_panels/4`). `send_update` to a component that has gone only logs
+  at debug level, so nothing would say an update was lost
+- Hands panels that watch topics the newest message on each (see Panels)
 - Changes screen in two steps when the current screen has cameras: it tells
   them `visible: false` first, because a LiveComponent has no terminate
   callback to stop its watches
@@ -78,6 +90,38 @@ Main LiveView that:
 Panels take their DSL selection as `only` (joints, commands, parameter
 groups, camera) or `filter` (event stream).
 
+### Panels (`lib/bb/live_view/panel.ex`, `lib/bb/live_view/panel/`)
+
+`BB.LiveView.Panel` is the public way to write a panel, and the
+message-type panels (`Panel.PowerState`, `Panel.BatteryState`, `Panel.Imu`,
+`Panel.Range`) are written with it. The components above predate it and
+are to move onto it one at a time. A panel is a LiveComponent that does
+`use BB.LiveView.Panel`, draws itself in `<.panel>` (a function component in
+`components.ex`, with `action` and `cell` slots; given `message` it shows a
+waiting state until the first, and hands cells the payload), and is built
+from `<.value>` (a `Localize.Unit` split into number and unit with
+`to_parts`, falling back to splitting `to_string` for compound units) and
+`<.sparkline>` (history kept by the `Sparkline` hook in the browser).
+
+Watching: on every update, a panel sends its own process
+`{BB.LiveView.Panel, :watch, id, cid, {topics, interval_ms}}` —
+`watch/3` — and `DashboardLive` keeps a watch per panel id in the socket's
+private state (`put_private`, so a message no panel shows causes no render).
+Each `{:bb, path, message}` clause calls `deliver/3`: a watch matches when
+the path starts with one of its topics. With no interval (Cameras) the
+message is handed over at once; otherwise the newest message per path waits
+until a `{BB.LiveView.Panel, :flush, id, ref}` the first one scheduled, and
+goes over as `send_update(cid, event: {:messages, [{path, message}]})`. The
+ref means a flush left from a replaced watch does nothing. Watches are
+forgotten in `show_screen/2` and pruned to the panels on screen in
+`assign_panels/1`. A panel re-announces on every update rather than only
+when its topics change, because LiveView can revive a removed component with
+its old assigns before the client confirms it destroyed it, and the
+dashboard ignores a watch it already has. Only the four subscribed roots can
+be watched. `sensor_topic/2` turns a sensor name into `[:sensor | path]` from
+`BB.Robot`'s topology; sensors in the robot's `sensors` section aren't in
+`robot.sensors` and publish on `[:sensor, name]`.
+
 ### JavaScript (`assets/js/`)
 
 - `app.js` - LiveView setup with hooks
@@ -88,6 +132,8 @@ groups, camera) or `filter` (event stream).
   layer state, the expiry timer, primitives to SVG shapes, and the layer
   toggles
 - `visualisation/` - Three.js scene builder and robot model
+- `hooks/sparkline.js` - a sparkline's history, added to when the server renders a new `data-sample`
+- `sparkline/history.js` - the sparkline's browser-free helpers: trimming the window, and points to draw
 
 ### Cameras (`lib/bb/live_view/camera.ex`)
 
@@ -121,11 +167,11 @@ See `documentation/how-to/preview-cameras.md`.
 
 Annotations ride on the `[:sensor]` subscription the dashboard already has —
 a second subscription per camera topic would deliver every message twice.
-Every sensor message passes through `DashboardLive`, so the filter there is
-kept cheap: each Cameras panel sends the dashboard
-`{:watched_camera_topics, panel_id, topics}` whenever its set of watched
-cameras changes, the dashboard combines every panel's topics once, and only
-messages published strictly beneath one of them are forwarded. The component drops a message whose envelope `node` isn't
+Each Cameras panel watches its watched cameras' topics with
+`BB.LiveView.Panel.watch/3` and no refresh rate, so the dashboard hands it
+every message published on or beneath one of them; `watched_camera_above/2`
+keeps those strictly beneath, since a camera's own topic carries its
+lifecycle. The component drops a message whose envelope `node` isn't
 this node — its `monotonic_time` is from another clock, as `bb`'s estimator
 server also refuses — and takes those whose payload `Camera.annotation/1`
 describes (via `BB.Camera.Annotation.impl_for/1`). It pushes each as
@@ -318,6 +364,8 @@ Key dependencies:
 | Main LiveView | `lib/bb/live_view/dashboard_live.ex` |
 | Screens DSL | `lib/bb/live_view/dashboard.ex`, `lib/bb/live_view/dashboard/` |
 | Components | `lib/bb/live_view/components/*.ex` |
+| Panel toolkit | `lib/bb/live_view/panel.ex` |
+| Message-type panels | `lib/bb/live_view/panel/*.ex` |
 | Shared components | `lib/bb/live_view/components.ex` |
 | Layouts | `lib/bb/live_view/layouts.ex` |
 | Static plug | `lib/bb/live_view/plugs/static.ex` |

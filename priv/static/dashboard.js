@@ -9960,11 +9960,21 @@ function toggleShapes(layers, hidden) {
       class: "bb-camera-layer-toggle",
       "data-role": "annotation-toggle",
       "data-layer": name,
-      "aria-pressed": String(!hidden.has(name))
+      "aria-pressed": String(!hidden.has(name)),
+      ...swatchStyle(layer.primitives)
     },
     text: layer.label
   }));
   return [label, ...toggles];
+}
+function swatchStyle(primitives) {
+  const found = primitives.flatMap(({ outline_color, fill_color, background_color, text_color }) => [
+    outline_color,
+    fill_color,
+    background_color,
+    text_color
+  ]).find((candidate) => candidate != null);
+  return found == null ? {} : { style: `--bb-swatch: ${colour(found)}` };
 }
 function preserveAspectRatio(objectFit) {
   switch (objectFit) {
@@ -10202,6 +10212,55 @@ function buildShape({ tag, attributes, children = [], text }, namespace) {
   return element;
 }
 
+// js/clipboard/copy_text.js
+async function copyText(clipboard, text) {
+  if (typeof clipboard?.writeText !== "function") return false;
+  try {
+    await clipboard.writeText(text);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+// js/hooks/copy_text.js
+var FEEDBACK_MS = 1500;
+var CopyText = {
+  mounted() {
+    this.label = this.el.textContent;
+    this.onClick = async () => {
+      const text = this.el.dataset.text ?? "";
+      const copied = await copyText(navigator.clipboard, text) || copyBySelection(text);
+      this.el.textContent = copied ? "Copied" : "Couldn't copy";
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => {
+        this.el.textContent = this.label;
+      }, FEEDBACK_MS);
+    };
+    this.el.addEventListener("click", this.onClick);
+  },
+  destroyed() {
+    clearTimeout(this.timer);
+    this.el.removeEventListener("click", this.onClick);
+  }
+};
+function copyBySelection(text) {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.append(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch (_) {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
 // js/drive/state.js
 var KEY_DIRECTIONS = {
   ArrowUp: "up",
@@ -10289,8 +10348,9 @@ var DrivePad = {
     return Number.parseInt(this.el.dataset.rate, 10) || 20;
   },
   keyDown(event) {
-    if (!this.inControl() || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (isTyping(event.target)) return;
+    if (!this.inControl()) return;
+    if (event.code === "Escape") return this.releaseControl();
+    if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
     const direction = directionForCode(event.code);
     if (!direction) return;
     event.preventDefault();
@@ -10344,6 +10404,12 @@ var DrivePad = {
     this.held.clear();
     this.syncPad();
     this.stopDriving();
+  },
+  // "release_control" rather than "toggle_control": a second Esc before the
+  // server answers must not take control back.
+  releaseControl() {
+    this.releaseAll();
+    this.pushEventTo(this.el, "release_control", {});
   },
   // The pad is `phx-update="ignore"`, so its state is set here.
   syncPad() {
@@ -31660,28 +31726,86 @@ function mapJointType(type) {
       return JointType.FIXED;
   }
 }
-function createScene(width, height) {
+function createScene(width, height, theme) {
   const scene = new Scene();
-  scene.background = new Color(16119285);
-  const gridHelper = new GridHelper(2, 20, 13421772, 14737632);
-  gridHelper.rotation.x = Math.PI / 2;
-  scene.add(gridHelper);
   const axisHelper = new AxesHelper(0.5);
   scene.add(axisHelper);
-  const ambientLight = new AmbientLight(4210752, 1);
+  const ambientLight = new AmbientLight(4210752);
   scene.add(ambientLight);
-  const directionalLight = new DirectionalLight(16777215, 1);
+  const directionalLight = new DirectionalLight(16777215);
   directionalLight.position.set(5, 5, 5);
   directionalLight.castShadow = true;
   scene.add(directionalLight);
-  const fillLight = new DirectionalLight(16777215, 0.5);
+  const fillLight = new DirectionalLight(16777215);
   fillLight.position.set(-3, 3, -3);
   scene.add(fillLight);
+  scene.userData.environment = {
+    ambientLight,
+    directionalLight,
+    fillLight,
+    grid: null
+  };
+  applySceneTheme(scene, theme);
   const camera = new PerspectiveCamera(50, width / height, 0.01, 100);
   camera.position.set(1, -1, 0.8);
   camera.up.set(0, 0, 1);
   camera.lookAt(0, 0, 0);
   return { scene, camera };
+}
+function applySceneTheme(scene, theme) {
+  const environment = scene.userData.environment;
+  scene.background = new Color(theme.background);
+  if (environment.grid) {
+    scene.remove(environment.grid);
+    environment.grid.dispose();
+  }
+  environment.grid = new GridHelper(2, 20, theme.gridCentre, theme.grid);
+  environment.grid.rotation.x = Math.PI / 2;
+  scene.add(environment.grid);
+  environment.ambientLight.intensity = theme.ambientIntensity;
+  environment.directionalLight.intensity = theme.keyIntensity;
+  environment.fillLight.intensity = theme.fillIntensity;
+}
+
+// js/visualisation/theme.js
+var HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+var RGB = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i;
+function parseColour(value) {
+  const colour2 = String(value ?? "").trim();
+  const hex = colour2.match(HEX);
+  if (hex) {
+    const digits = hex[1].length === 3 ? [...hex[1]].map((digit) => digit + digit) : hex[1].match(/../g);
+    const [r, g, b] = digits.map((pair) => parseInt(pair, 16));
+    return { r, g, b };
+  }
+  const rgb = colour2.match(RGB);
+  if (rgb) {
+    const [r, g, b] = rgb.slice(1, 4).map((channel) => Number(channel));
+    return { r, g, b };
+  }
+  return null;
+}
+function relativeLuminance({ r, g, b }) {
+  const [lr, lg, lb] = [r, g, b].map((channel) => {
+    const value = channel / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+}
+function sceneTheme({ feed, line, lineStrong }) {
+  const background = parseColour(feed) ?? { r: 0, g: 0, b: 0 };
+  const darkness = 1 - relativeLuminance(background);
+  return {
+    background: toHex(background),
+    grid: toHex(parseColour(line) ?? background),
+    gridCentre: toHex(parseColour(lineStrong) ?? background),
+    ambientIntensity: 1 + 1.5 * darkness,
+    keyIntensity: 1,
+    fillIntensity: 0.5 + 0.3 * darkness
+  };
+}
+function toHex({ r, g, b }) {
+  return Math.round(r) << 16 | Math.round(g) << 8 | Math.round(b);
 }
 
 // js/hooks/visualisation.js
@@ -31703,6 +31827,22 @@ function frameRobot(camera, controls, robot) {
   controls.target.copy(center);
   controls.update();
 }
+function readTheme() {
+  const style = getComputedStyle(document.documentElement);
+  const context = document.createElement("canvas").getContext("2d");
+  const resolve = (token) => {
+    const value = style.getPropertyValue(token).trim();
+    if (!value) return "";
+    context.fillStyle = "#000000";
+    context.fillStyle = value;
+    return context.fillStyle;
+  };
+  return sceneTheme({
+    feed: resolve("--bb-feed"),
+    line: resolve("--bb-line"),
+    lineStrong: resolve("--bb-line-strong")
+  });
+}
 var Visualisation = {
   mounted() {
     this.initVisualisation();
@@ -31711,47 +31851,25 @@ var Visualisation = {
     this.cleanup();
   },
   initVisualisation() {
-    const topologyData = this.el.dataset.topology;
-    const positionsData = this.el.dataset.positions;
-    const robotName = this.el.dataset.robotName || "Robot Visualisation";
     let topology = null;
     let positions = {};
     try {
-      if (topologyData) {
-        topology = JSON.parse(topologyData);
-      }
-      if (positionsData) {
-        positions = JSON.parse(positionsData);
-      }
+      topology = JSON.parse(this.el.dataset.topology || "null");
+      positions = JSON.parse(this.el.dataset.positions || "{}");
     } catch (e) {
       console.error("Failed to parse visualisation data:", e);
       this.showError("Failed to load robot data");
       return;
     }
-    this.el.innerHTML = `
-      <div class="bb-vis">
-        <div class="bb-vis-header">
-          <span class="bb-vis-title">${robotName}</span>
-          <div class="bb-vis-controls">
-            <button class="bb-button bb-button-outline bb-vis-reset" title="Reset camera view">
-              Reset View
-            </button>
-          </div>
-        </div>
-        <div class="bb-vis-container"></div>
-      </div>
-    `;
-    const container = this.el.querySelector(".bb-vis-container");
-    const resetViewBtn = this.el.querySelector(".bb-vis-reset");
-    const width = container.clientWidth || 600;
-    const height = 400;
+    const width = this.el.clientWidth || 1;
+    const height = this.el.clientHeight || 1;
     this.renderer = new WebGLRenderer({ antialias: true });
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
-    container.appendChild(this.renderer.domElement);
-    const { scene, camera } = createScene(width, height);
+    this.el.replaceChildren(this.renderer.domElement);
+    const { scene, camera } = createScene(width, height, readTheme());
     this.scene = scene;
     this.camera = camera;
     this.camera.up.set(0, 0, 1);
@@ -31768,11 +31886,12 @@ var Visualisation = {
     }
     this.initialCameraPosition = this.camera.position.clone();
     this.initialControlsTarget = this.controls.target.clone();
-    resetViewBtn.addEventListener("click", () => {
+    this.onResetView = () => {
       this.camera.position.copy(this.initialCameraPosition);
       this.controls.target.copy(this.initialControlsTarget);
       this.controls.update();
-    });
+    };
+    this.el.addEventListener("bb:reset-view", this.onResetView);
     this.animationId = null;
     this.animate();
     this.handleEvent("positions_updated", ({ positions: positions2 }) => {
@@ -31780,18 +31899,22 @@ var Visualisation = {
         this.robot.setJointValues(positions2);
       }
     });
-    this.resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        const { width: newWidth } = entry.contentRect;
-        if (newWidth > 0) {
-          const newHeight = 400;
-          this.camera.aspect = newWidth / newHeight;
-          this.camera.updateProjectionMatrix();
-          this.renderer.setSize(newWidth, newHeight);
-        }
+    this.resizeObserver = new ResizeObserver(([entry]) => {
+      const { width: width2, height: height2 } = entry.contentRect;
+      if (width2 > 0 && height2 > 0) {
+        this.camera.aspect = width2 / height2;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(width2, height2, false);
       }
     });
-    this.resizeObserver.observe(container);
+    this.resizeObserver.observe(this.el);
+    this.themeObserver = new MutationObserver(() => {
+      applySceneTheme(this.scene, readTheme());
+    });
+    this.themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"]
+    });
   },
   animate() {
     this.animationId = requestAnimationFrame(() => this.animate());
@@ -31799,11 +31922,11 @@ var Visualisation = {
     this.renderer.render(this.scene, this.camera);
   },
   showError(message) {
-    this.el.innerHTML = `
-      <div class="bb-vis bb-vis-error">
-        <span class="bb-vis-error-message">${message}</span>
-      </div>
-    `;
+    const error = document.createElement("div");
+    error.className = "bb-error-message";
+    error.setAttribute("role", "alert");
+    error.textContent = message;
+    this.el.replaceChildren(error);
   },
   cleanup() {
     if (this.animationId) {
@@ -31813,6 +31936,14 @@ var Visualisation = {
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
+    }
+    if (this.themeObserver) {
+      this.themeObserver.disconnect();
+      this.themeObserver = null;
+    }
+    if (this.onResetView) {
+      this.el.removeEventListener("bb:reset-view", this.onResetView);
+      this.onResetView = null;
     }
     if (this.controls) {
       this.controls.dispose();
@@ -31851,6 +31982,7 @@ var Visualisation = {
 // js/app.js
 var Hooks2 = {
   CameraPlayer,
+  CopyText,
   DrivePad,
   Elapsed,
   ThemeToggle,

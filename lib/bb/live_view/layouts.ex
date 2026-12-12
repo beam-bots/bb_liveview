@@ -13,23 +13,12 @@ defmodule BB.LiveView.Layouts do
 
   alias BB.LiveView.Plugs.Static
 
-  # Applies the viewer's saved theme before the stylesheet paints, so a light
-  # theme doesn't flash dark on every load. `ThemeToggle` writes it.
-  @theme_script """
-  try {
-    var theme = localStorage.getItem("bb-theme");
-    if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
-  } catch (_) {}
-  """
-
   @doc """
   Root layout that wraps all dashboard pages.
 
   Includes the bundled CSS and JavaScript assets.
   """
   def root(assigns) do
-    assigns = assign(assigns, :theme_script, @theme_script)
-
     ~H"""
     <!DOCTYPE html>
     <html lang="en" data-theme="dark">
@@ -38,8 +27,14 @@ defmodule BB.LiveView.Layouts do
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="csrf-token" content={Phoenix.Controller.get_csrf_token()} />
         <title>{assigns[:page_title] || "BB Dashboard"}</title>
+        <%!-- Applies the viewer's saved theme before the stylesheet paints, so a
+        light theme doesn't flash dark on every load. ThemeToggle writes it.
+        HEEx doesn't interpolate inside <script>, so the code is inline. --%>
         <script>
-          {Phoenix.HTML.raw(@theme_script)}
+          try {
+            var theme = localStorage.getItem("bb-theme");
+            if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+          } catch (_) {}
         </script>
         <link rel="stylesheet" href={Static.asset_path("dashboard.css")} />
         <script type="module" src={Static.asset_path("dashboard.js")}>

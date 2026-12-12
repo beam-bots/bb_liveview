@@ -81,7 +81,8 @@ defmodule BB.LiveView.MixProject do
       groups_for_extras: [
         Tutorials: ~r/tutorials\//,
         "How-to Guides": ~r/how-to\//,
-        Explanation: ~r/topics\//
+        Explanation: ~r/topics\//,
+        "DSL Reference": ~r/dsls\//
       ],
       source_ref: "main",
       source_url: "https://github.com/beam-bots/bb_liveview"
@@ -98,14 +99,16 @@ defmodule BB.LiveView.MixProject do
       "assets.deploy": [
         "cmd --cd assets npm run build -- --minify",
         "cmd --cd assets npm run build:css"
-      ]
+      ],
+      "spark.cheat_sheets": "spark.cheat_sheets --extensions BB.LiveView.Dashboard",
+      "spark.formatter": "spark.formatter --extensions BB.LiveView.Dashboard"
     ]
   end
 
   # Run "mix help deps" to learn about dependencies.
   defp deps do
     [
-      {:bb, bb_dep("~> 0.33")},
+      {:bb, bb_dep("~> 0.38")},
 
       # Cameras and their previews. Both are optional: without `bb_camera` a
       # robot has no cameras to show, and without `bb_camera_webrtc` the

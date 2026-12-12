@@ -5,6 +5,7 @@ import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 
 import { CameraPlayer } from "./hooks/camera_player";
+import { CopyText } from "./hooks/copy_text";
 import { DrivePad } from "./hooks/drive_pad";
 import { Elapsed } from "./hooks/elapsed";
 import { ThemeToggle } from "./hooks/theme_toggle";
@@ -12,6 +13,7 @@ import { Visualisation } from "./hooks/visualisation";
 
 const Hooks = {
   CameraPlayer,
+  CopyText,
   DrivePad,
   Elapsed,
   ThemeToggle,

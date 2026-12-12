@@ -46,13 +46,19 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
   defp note(text),
     do: %Message{wall_time: System.os_time(:nanosecond), payload: %Note{text: text}}
 
+  # Opens the topic's row, if it isn't already, to show its latest message's
+  # fields.
   defp field_value(view, name) do
+    unless has_element?(view, "[data-role=event-fields]") do
+      view |> element("[data-role=event-row] button") |> render_click()
+    end
+
     view
     |> render()
     |> Floki.parse_document!()
-    |> Floki.find(".bb-event-field")
+    |> Floki.find("[data-role=event-fields] .bb-event-field")
     |> Enum.find_value(fn field ->
-      if Floki.find(field, ".bb-event-field-name") |> Floki.text() == "#{name}:" do
+      if Floki.find(field, ".bb-event-field-name") |> Floki.text() == name do
         field |> Floki.find(".bb-event-field-value") |> Floki.text()
       end
     end)

@@ -169,7 +169,7 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       view = live_cameras(conn)
       allow(Cameras, self(), view.pid)
 
-      view |> element("[data-camera=eye] [data-role=camera-toggle]") |> render_click()
+      view |> element("[data-role=camera-toggle][data-camera=eye]") |> render_click()
       publish(@markers, at: {1, 1})
       render(view)
 
@@ -273,7 +273,7 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
 
   defp live_cameras(conn) do
     {:ok, view, _html} = live(conn, "/annotated_robot")
-    view |> element("[data-role=view-tab][data-tab=cameras]") |> render_click()
+    view |> element("[data-role=view-tab][data-panel=operate-camera]") |> render_click()
     view
   end
 

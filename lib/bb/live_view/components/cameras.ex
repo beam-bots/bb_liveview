@@ -90,9 +90,13 @@ defmodule BB.LiveView.Components.Cameras do
 
   ## One camera at a time
 
-  The tab shows a single camera, chosen from a selector, because each preview
-  is a live stream and a robot can have several. A grid view is there for
-  comparing them, and costs exactly what it looks like it costs.
+  The panel shows a single camera, picked from the cameras named in its
+  header, because each preview is a live stream and a robot can have several.
+  A grid view is there for comparing them, and costs exactly what it looks
+  like it costs.
+
+  A panel given a camera in `only` shows that camera alone, with neither the
+  picker nor the grid.
 
   Anything hidden — by switching tab, by choosing another camera, by leaving
   the grid — stops being watched. The capture itself is not necessarily
@@ -122,6 +126,7 @@ defmodule BB.LiveView.Components.Cameras do
        cameras: [],
        choices: %{},
        ice_servers: [],
+       only: nil,
        selected: nil,
        sessions: %{},
        view: :single,
@@ -134,7 +139,7 @@ defmodule BB.LiveView.Components.Cameras do
 
   @impl Phoenix.LiveComponent
   def update(%{event: :cameras_changed}, socket) do
-    {:ok, socket |> discover(socket.assigns.robot_module) |> settle()}
+    {:ok, socket |> discover() |> settle()}
   end
 
   def update(%{event: {:stream_message, message}}, socket) do
@@ -160,17 +165,18 @@ defmodule BB.LiveView.Components.Cameras do
   def update(%{robot_module: robot_module} = assigns, socket) do
     socket =
       if socket.assigns[:robot_module] == robot_module do
-        socket
+        assign(socket, assigns)
       else
         # A different robot's cameras are different cameras, whatever they are
         # called, so neither the viewer's choices nor their streams carry over.
         socket
         |> stop_watches()
         |> assign(choices: %{}, selected: nil)
-        |> discover(robot_module)
+        |> assign(assigns)
+        |> discover()
       end
 
-    {:ok, socket |> assign(assigns) |> settle()}
+    {:ok, settle(socket)}
   end
 
   def update(assigns, socket), do: {:ok, socket |> assign(assigns) |> settle()}
@@ -196,7 +202,7 @@ defmodule BB.LiveView.Components.Cameras do
   end
 
   def handle_event("refresh", _params, socket) do
-    {:noreply, socket |> discover(socket.assigns.robot_module) |> settle()}
+    {:noreply, socket |> discover() |> settle()}
   end
 
   def handle_event(
@@ -216,33 +222,38 @@ defmodule BB.LiveView.Components.Cameras do
   def render(assigns) do
     ~H"""
     <div class="bb-cameras" data-role="cameras">
-      <div :if={@cameras == []} class="bb-empty-state" data-role="cameras-empty">
-        <p class="bb-empty-state-message">{empty_message()}</p>
-      </div>
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@title}</h2>
 
-      <div :if={@cameras != []}>
-        <div class="bb-camera-controls">
-          <form
-            :if={@view == :single}
-            id="bb-camera-select-form"
-            phx-change="select_camera"
-            phx-target={@myself}
-          >
-            <label class="bb-camera-select-label" for="bb-camera-select">Camera</label>
-            <select id="bb-camera-select" name="camera" class="bb-camera-select">
-              <option :for={camera <- @cameras} value={camera.name} selected={shown?(camera, @selected)}>
-                {Camera.label(camera)}
-              </option>
-            </select>
-          </form>
-
-          <span :if={@view == :grid} class="bb-camera-select-label">
-            All {length(@cameras)} cameras
-          </span>
-
+        <div
+          :if={picker?(assigns)}
+          class="bb-segmented"
+          role="group"
+          aria-label="Camera"
+          data-role="camera-picker"
+        >
           <button
+            :for={camera <- @cameras}
             type="button"
-            class="bb-camera-view-toggle"
+            class="bb-segment"
+            data-role="camera-choice"
+            data-camera={camera.name}
+            aria-pressed={to_string(shown?(camera, @selected))}
+            phx-click="select_camera"
+            phx-target={@myself}
+            phx-value-camera={camera.name}
+          >
+            {camera.name}
+          </button>
+        </div>
+
+        <span :if={@view == :grid} class="bb-panel-subtitle">All {length(@cameras)} cameras</span>
+
+        <div class="bb-panel-actions">
+          <button
+            :if={compare?(assigns)}
+            type="button"
+            class="bb-button bb-button-small bb-button-outline"
             data-role="camera-view-toggle"
             aria-pressed={to_string(@view == :grid)}
             phx-click="toggle_view"
@@ -250,9 +261,25 @@ defmodule BB.LiveView.Components.Cameras do
           >
             {if @view == :grid, do: "Show one", else: "Compare all"}
           </button>
+
+          <.preview_toggle
+            :for={camera <- header_toggles(assigns)}
+            camera={camera}
+            choices={@choices}
+            myself={@myself}
+          />
+        </div>
+      </div>
+
+      <div class="bb-panel-body bb-cameras-body">
+        <div :if={@cameras == []} class="bb-empty-state" data-role="cameras-empty">
+          <p class="bb-empty-state-message">{empty_message(@only)}</p>
         </div>
 
-        <div class={["bb-camera-grid", @view == :grid && "bb-camera-grid-compare"]}>
+        <div
+          :if={@cameras != []}
+          class={["bb-camera-grid", @view == :grid && "bb-camera-grid-compare"]}
+        >
           <div
             :for={camera <- visible_cameras(assigns)}
             class="bb-camera"
@@ -260,11 +287,6 @@ defmodule BB.LiveView.Components.Cameras do
             data-camera={camera.name}
             data-status={camera.status}
           >
-            <div class="bb-camera-header">
-              <span class="bb-camera-label">{Camera.label(camera)}</span>
-              <span class={"bb-camera-status #{camera.status}"}>{status_text(camera.status)}</span>
-            </div>
-
             <div class="bb-camera-view">
               <%= case watch_session(camera, @watches) do %>
                 <% nil -> %>
@@ -299,17 +321,24 @@ defmodule BB.LiveView.Components.Cameras do
                     </div>
                   </div>
               <% end %>
+
+              <div class="bb-camera-caption">
+                <span class="bb-camera-label">{Camera.label(camera)}</span>
+                <span class={["bb-badge", "bb-camera-status", status_badge(camera.status)]}>
+                  {status_text(camera.status)}
+                </span>
+              </div>
             </div>
 
-            <div
-              :if={watch_session(camera, @watches)}
-              id={"#{video_id(camera.name, watch_session(camera, @watches))}-layers"}
-              class="bb-camera-layers"
-              data-role="camera-layers"
-              phx-update="ignore"
-            ></div>
-
             <div class="bb-camera-footer">
+              <div
+                :if={watch_session(camera, @watches)}
+                id={"#{video_id(camera.name, watch_session(camera, @watches))}-layers"}
+                class="bb-camera-layers"
+                data-role="camera-layers"
+                phx-update="ignore"
+              ></div>
+
               <span class="bb-camera-stream">
                 {stream_text(camera.stream)}
                 <span
@@ -321,22 +350,42 @@ defmodule BB.LiveView.Components.Cameras do
                 >
                 </span>
               </span>
-              <button
-                :if={camera.previewable? and camera.status != :declared}
-                type="button"
-                class="bb-camera-toggle"
-                data-role="camera-toggle"
-                phx-click="toggle_preview"
-                phx-target={@myself}
-                phx-value-camera={camera.name}
-              >
-                {toggle_label(camera, @choices)}
-              </button>
+
+              <.preview_toggle
+                :if={@view == :grid}
+                camera={camera}
+                choices={@choices}
+                myself={@myself}
+              />
             </div>
           </div>
         </div>
       </div>
     </div>
+    """
+  end
+
+  attr(:camera, :map, required: true)
+  attr(:choices, :map, required: true)
+  attr(:myself, :any, required: true)
+
+  defp preview_toggle(assigns) do
+    ~H"""
+    <button
+      :if={@camera.previewable? and @camera.status != :declared}
+      type="button"
+      class={[
+        "bb-button bb-button-small",
+        not previewing?(@camera, @choices) && "bb-button-primary"
+      ]}
+      data-role="camera-toggle"
+      data-camera={@camera.name}
+      phx-click="toggle_preview"
+      phx-target={@myself}
+      phx-value-camera={@camera.name}
+    >
+      {toggle_label(@camera, @choices)}
+    </button>
     """
   end
 
@@ -371,9 +420,13 @@ defmodule BB.LiveView.Components.Cameras do
 
   defp choice(camera, choices), do: Map.get(choices, Atom.to_string(camera.name))
 
-  defp discover(socket, robot_module) do
+  defp compare?(%{only: nil, view: :grid}), do: true
+  defp compare?(%{only: nil, cameras: cameras}), do: length(cameras) > 1
+  defp compare?(_assigns), do: false
+
+  defp discover(%{assigns: %{robot_module: robot_module, only: only}} = socket) do
     assign(socket,
-      cameras: Camera.discover(robot_module),
+      cameras: robot_module |> Camera.discover() |> offered(only),
       webrtc?: Camera.webrtc_available?()
     )
   end
@@ -382,11 +435,16 @@ defmodule BB.LiveView.Components.Cameras do
     put_watches(socket, Map.delete(socket.assigns.watches, name))
   end
 
-  defp empty_message do
-    if Camera.available?() do
-      "This robot declares no cameras"
-    else
-      "No camera package installed — add bb_camera and a driver to preview cameras here"
+  defp empty_message(only) do
+    cond do
+      not Camera.available?() ->
+        "No camera package installed — add bb_camera and a driver to preview cameras here"
+
+      only ->
+        "This robot declares no camera called #{inspect(only)}"
+
+      true ->
+        "This robot declares no cameras"
     end
   end
 
@@ -419,6 +477,11 @@ defmodule BB.LiveView.Components.Cameras do
   defp handle_stream_event(socket, {name, entry, :ended}),
     do: retry_later(socket, name, entry.session)
 
+  # In the grid each camera carries its own toggle; one camera on its own has
+  # it in the panel's header.
+  defp header_toggles(%{view: :grid}), do: []
+  defp header_toggles(assigns), do: visible_cameras(assigns)
+
   defp layer_event(path, annotation, ttl, primitives) do
     %{
       layer: Enum.join(path, "/"),
@@ -430,7 +493,12 @@ defmodule BB.LiveView.Components.Cameras do
     }
   end
 
+  defp offered(cameras, nil), do: cameras
+  defp offered(cameras, only), do: Enum.filter(cameras, &(&1.name == only))
+
   defp overlay_id(name, session), do: "#{video_id(name, session)}-overlay"
+
+  defp picker?(assigns), do: is_nil(assigns.only) and assigns.view == :single
 
   defp put_watch(socket, name, watch) do
     put_watches(socket, Map.put(socket.assigns.watches, name, watch))
@@ -639,11 +707,15 @@ defmodule BB.LiveView.Components.Cameras do
   defp status_text(:running), do: "Idle"
   defp status_text(:declared), do: "Offline"
 
+  defp status_badge(:capturing), do: "bb-badge-success"
+  defp status_badge(:running), do: "bb-badge-muted"
+  defp status_badge(:declared), do: "bb-badge-warning"
+
   defp stream_text(nil), do: "Format unknown"
 
-  defp stream_text(%{format: format, width: width, height: height, frame_rate: nil}),
-    do: "#{inspect(format)} #{width}×#{height}"
+  defp stream_text(%{width: width, height: height, frame_rate: nil}),
+    do: "#{width} × #{height}"
 
-  defp stream_text(%{format: format, width: width, height: height, frame_rate: rate}),
-    do: "#{inspect(format)} #{width}×#{height} @ #{rate} fps"
+  defp stream_text(%{width: width, height: height, frame_rate: rate}),
+    do: "#{width} × #{height} · #{rate} fps"
 end

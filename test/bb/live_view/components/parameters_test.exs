@@ -17,7 +17,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "parameters component" do
     test "renders parameters container", %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
 
       conn
       |> visit(@tune)
@@ -34,7 +34,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "the group tree" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -108,7 +108,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "searching" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -158,7 +158,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "the editor" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -184,7 +184,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "unit-typed parameters" do
     setup do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       :ok
     end
 
@@ -222,7 +222,7 @@ defmodule BB.LiveView.Components.ParametersTest do
   # that supplies the path itself passes against inputs a browser can't use.
   describe "editing a parameter" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -301,7 +301,7 @@ defmodule BB.LiveView.Components.ParametersTest do
   # not from what was typed, so these render once that round trip is done.
   describe "showing a change" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -333,7 +333,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "refused writes" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -359,7 +359,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "changes this session" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       %{view: view}
     end
@@ -439,7 +439,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "remote parameters" do
     setup %{conn: conn} do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       {:ok, view, _html} = live(conn, @tune)
       select_group(view, "bridge:flight")
       %{view: view}
@@ -480,7 +480,7 @@ defmodule BB.LiveView.Components.ParametersTest do
 
   describe "only" do
     setup do
-      start_supervised!(ParameterRobot)
+      start_parameter_robot!()
       :ok
     end
 
@@ -598,5 +598,13 @@ defmodule BB.LiveView.Components.ParametersTest do
   defp settled_render(view) do
     render(view)
     render(view)
+  end
+
+  defp start_parameter_robot! do
+    start_supervised!(ParameterRobot)
+
+    ParameterRobot
+    |> BB.Process.whereis(:flight)
+    |> BB.Test.ParameterBridge.set_remote_params(%{"PITCH_RATE_P" => 0.1})
   end
 end

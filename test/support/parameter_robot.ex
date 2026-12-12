@@ -7,6 +7,11 @@ defmodule BB.LiveView.ParameterRobot do
   A robot whose parameters cover each type the parameters widget can render,
   including unit-typed parameters with and without bounds, in nested groups,
   at the top level, and across a bridge.
+
+  Tests seed the bridge's remote parameters with
+  `BB.Test.ParameterBridge.set_remote_params/2` once the robot is running:
+  the bridge has no options schema, so passing them as options fails `bb`'s
+  child-spec verifier.
   """
   use BB
 
@@ -46,7 +51,7 @@ defmodule BB.LiveView.ParameterRobot do
 
     param(:volume, type: :integer, default: 3)
 
-    bridge(:flight, {BB.Test.ParameterBridge, remote_params: %{"PITCH_RATE_P" => 0.1}})
+    bridge(:flight, BB.Test.ParameterBridge)
   end
 
   topology do

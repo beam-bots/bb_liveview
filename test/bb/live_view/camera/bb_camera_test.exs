@@ -99,7 +99,7 @@ defmodule BB.LiveView.Camera.BBCameraTest do
 
   test "the dashboard plays the camera: its offer is pushed to the player" do
     {:ok, view, _html} = live(build_conn(), "/web_rtc_robot")
-    view |> element("[data-role=view-tab][data-tab=cameras]") |> render_click()
+    view |> element("[data-role=view-tab][data-panel=operate-camera]") |> render_click()
     view |> element("[data-role=camera-toggle]") |> render_click()
 
     assert has_element?(view, "video#bb-camera-video-eye-1[phx-hook=CameraPlayer]")

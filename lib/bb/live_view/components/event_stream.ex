@@ -8,9 +8,10 @@ defmodule BB.LiveView.Components.EventStream do
 
   Two views of the same messages:
 
-  - **Topics** - one row per topic (a sensor's path to two segments, anything
-    else by its first segment) with its message type, rate over the last 30
-    seconds, the age of its newest message and a summary of it.
+  - **Topics** - one row per publishing path, with its message type, rate
+    over the last 30 seconds, the age of its newest message and a summary of
+    it. An estimator nested under a camera publishes beneath the camera's
+    path, so it gets a row of its own.
   - **Stream** - every message, newest first. Consecutive messages on the
     same path within the same second can be grouped into one row.
 
@@ -26,6 +27,8 @@ defmodule BB.LiveView.Components.EventStream do
   use Phoenix.LiveComponent
 
   @default_flush_interval_ms 500
+  @summary_fields 3
+  @summary_value_length 24
   @default_debounce_window_ms 1000
   @default_refresh_interval_ms 1000
   @retention_ms 60_000
@@ -582,7 +585,7 @@ defmodule BB.LiveView.Components.EventStream do
   # Rates are counted per second of arrival, before debouncing, so they
   # reflect what the robot publishes rather than what the stream shows.
   defp record_topic(socket, path, message, now) do
-    key = topic_key(path)
+    key = format_path(path)
     second = div(now, 1000)
     topics = socket.assigns.topics
 
@@ -610,9 +613,6 @@ defmodule BB.LiveView.Components.EventStream do
     {stalest, _topic} = Enum.min_by(topics, fn {_key, topic} -> topic.last_at end)
     Map.delete(topics, stalest)
   end
-
-  defp topic_key([:sensor, name | _rest]), do: format_path([:sensor, name])
-  defp topic_key([source | _rest]), do: format_path([source])
 
   defp prune(socket, now) do
     messages =
@@ -755,8 +755,8 @@ defmodule BB.LiveView.Components.EventStream do
     type_name = payload_struct.__struct__ |> Module.split() |> Enum.join(".")
     short_type = short_type_name(payload_struct.__struct__)
     path_str = format_path(path)
-    summary = format_payload_summary(payload_struct)
     fields = format_payload_fields(payload_struct)
+    summary = format_payload_summary(payload_struct, fields)
 
     %{
       id: System.unique_integer([:positive, :monotonic]),
@@ -765,7 +765,7 @@ defmodule BB.LiveView.Components.EventStream do
       timestamp: timestamp_str,
       path: path_str,
       source: path |> Enum.take(1) |> format_path(),
-      topic: topic_key(path),
+      topic: path_str,
       type: type_name,
       short_type: short_type,
       summary: summary,
@@ -793,7 +793,7 @@ defmodule BB.LiveView.Components.EventStream do
     |> Enum.join(".")
   end
 
-  defp format_payload_summary(payload) do
+  defp format_payload_summary(payload, fields) do
     case payload do
       %BB.Message.Sensor.JointState{names: names} ->
         "#{length(names)} joint(s)"
@@ -811,8 +811,20 @@ defmodule BB.LiveView.Components.EventStream do
         "#{format_value(old)} → #{format_value(new)}"
 
       _ ->
-        nil
+        summarise_fields(fields)
     end
+  end
+
+  defp summarise_fields(fields) do
+    fields
+    |> Enum.take(@summary_fields)
+    |> Enum.map_join(" · ", fn %{name: name, value: value} ->
+      "#{name} #{truncate(value, @summary_value_length)}"
+    end)
+  end
+
+  defp truncate(text, length) do
+    if String.length(text) > length, do: String.slice(text, 0, length) <> "…", else: text
   end
 
   defp format_payload_fields(payload) do

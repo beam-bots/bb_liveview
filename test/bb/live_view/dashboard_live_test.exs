@@ -5,6 +5,8 @@
 defmodule BB.LiveView.DashboardLiveTest do
   use BB.LiveView.FeatureCase
 
+  import Phoenix.ConnTest, only: [get: 2, html_response: 2]
+
   alias BB.LiveView.DashboardRobot
 
   describe "status strip" do
@@ -25,6 +27,13 @@ defmodule BB.LiveView.DashboardLiveTest do
       |> visit("/robot")
       |> assert_has(".bb-status-strip [data-role=safety]")
       |> assert_has(".bb-status-strip [data-role=running-commands]", text: "Idle")
+    end
+
+    test "restores the saved theme before the stylesheet loads", %{conn: conn} do
+      html = conn |> get("/robot") |> html_response(200)
+
+      assert html =~ ~s[localStorage.getItem("bb-theme")]
+      refute html =~ "@theme_script"
     end
 
     test "has a theme toggle", %{conn: conn} do

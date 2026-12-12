@@ -7,7 +7,10 @@ defmodule DevWeb.KitchenSinkPanel do
   A host-supplied panel, declared with `panel` in the dev robot's dashboard:
   it shows the options it was given and keeps a little state of its own.
   """
-  use Phoenix.LiveComponent
+  use BB.LiveView.Panel
+
+  @impl BB.LiveView.Panel
+  def options_schema, do: [greeting: [type: :string, required: true]]
 
   @impl Phoenix.LiveComponent
   def mount(socket), do: {:ok, assign(socket, :clicks, 0)}
@@ -16,11 +19,13 @@ defmodule DevWeb.KitchenSinkPanel do
   def render(assigns) do
     ~H"""
     <div>
-      <p>{@greeting}</p>
-      <p class="bb-empty-state-message">Robot module: <code>{inspect(@robot_module)}</code></p>
-      <button type="button" class="bb-button" phx-click="click" phx-target={@myself}>
-        Clicked {@clicks} times
-      </button>
+      <.panel title={@title}>
+        <:action>
+          <.button phx-click="click" phx-target={@myself}>Clicked {@clicks} times</.button>
+        </:action>
+        <p>{@greeting}</p>
+        <p class="bb-empty-state-message">Robot module: <code>{inspect(@robot_module)}</code></p>
+      </.panel>
     </div>
     """
   end

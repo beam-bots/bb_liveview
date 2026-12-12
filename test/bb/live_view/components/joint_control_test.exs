@@ -45,6 +45,20 @@ defmodule BB.LiveView.Components.JointControlTest do
       assert joint_names(html) == ~w[wrist shoulder]
     end
 
+    test "leaves out listed joints that have no single position to set" do
+      start_supervised!(BB.LiveView.PlanarRobot)
+
+      html =
+        render_component(JointControl,
+          id: "joints",
+          title: "Joints",
+          robot_module: BB.LiveView.PlanarRobot,
+          only: [:ground, :shoulder]
+        )
+
+      assert joint_names(html) == ~w[shoulder]
+    end
+
     test "marks the joints without an actuator as simulated", %{conn: conn} do
       {:ok, view, _html} = live(conn, "/joint_robot")
 

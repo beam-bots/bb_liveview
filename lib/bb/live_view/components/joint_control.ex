@@ -9,7 +9,8 @@ defmodule BB.LiveView.Components.JointControl do
   Shows a compact row per joint: its name and type, its current position
   (updated in real time), and a slider between its limits for setting a target.
   `only` picks the joints: `:all` movable joints by name, or a list of joint
-  names shown in that order.
+  names shown in that order. Either way only revolute, continuous and prismatic
+  joints get a slider; a floating or planar joint has no single position to set.
 
   Controls are only enabled when the robot is armed. Moving a slider waits for
   the actuator to accept the command and shows the refusal if it doesn't, so a
@@ -192,7 +193,9 @@ defmodule BB.LiveView.Components.JointControl do
   end
 
   defp select_joints(robot_struct, names) do
-    Enum.map(names, &{&1, Map.fetch!(robot_struct.joints, &1)})
+    names
+    |> Enum.map(&{&1, Map.fetch!(robot_struct.joints, &1)})
+    |> Enum.filter(fn {_name, joint} -> movable_joint?(joint) end)
   end
 
   defp movable_joint?(joint) do

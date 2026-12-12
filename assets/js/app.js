@@ -4,15 +4,17 @@
 import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 
-import { AutoScroll } from "./hooks/auto_scroll";
 import { CameraPlayer } from "./hooks/camera_player";
 import { DrivePad } from "./hooks/drive_pad";
+import { Elapsed } from "./hooks/elapsed";
+import { ThemeToggle } from "./hooks/theme_toggle";
 import { Visualisation } from "./hooks/visualisation";
 
 const Hooks = {
-  AutoScroll,
   CameraPlayer,
   DrivePad,
+  Elapsed,
+  ThemeToggle,
   Visualisation,
 };
 

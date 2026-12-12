@@ -1,0 +1,127 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Event Stream Component */
+.bb-event-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.bb-event-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bb-event-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.bb-event-count {
+  margin-left: auto;
+  font-size: 0.75rem;
+  color: var(--bb-text-muted);
+}
+
+.bb-event-list {
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--bb-border);
+  border-radius: var(--bb-radius);
+  background: var(--bb-bg);
+}
+
+.bb-event-message {
+  border-bottom: 1px solid var(--bb-bg-secondary);
+  cursor: pointer;
+}
+
+.bb-event-message:last-child {
+  border-bottom: none;
+}
+
+.bb-event-message:hover {
+  background: var(--bb-bg-secondary);
+}
+
+.bb-event-header {
+  padding: 0.5rem 0.75rem;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+
+.bb-event-timestamp {
+  color: var(--bb-text-muted);
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+}
+
+.bb-event-path {
+  color: var(--bb-primary);
+  font-weight: 500;
+}
+
+.bb-event-type {
+  color: var(--bb-text-muted);
+  font-size: 0.75rem;
+}
+
+.bb-event-summary {
+  color: var(--bb-success);
+  font-weight: 500;
+  font-size: 0.75rem;
+}
+
+.bb-event-payload {
+  padding: 0.5rem 0.75rem;
+  background: var(--bb-bg-secondary);
+  border-top: 1px solid var(--bb-border);
+}
+
+.bb-event-full-type {
+  font-size: 0.6875rem;
+  color: var(--bb-text-muted);
+  margin-bottom: 0.5rem;
+  font-family: ui-monospace, monospace;
+}
+
+.bb-event-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.bb-event-field {
+  display: flex;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.bb-event-field-name {
+  color: var(--bb-text-muted);
+  font-weight: 500;
+  min-width: 5rem;
+}
+
+.bb-event-field-value {
+  font-family: ui-monospace, monospace;
+  color: var(--bb-text);
+  word-break: break-all;
+}
+
+.bb-button-warning {
+  background: var(--bb-warning);
+  color: white;
+}
+
+.bb-button-warning:hover:not(:disabled) {
+  background: #ca8a04;
+}
+
+

@@ -65,6 +65,7 @@ defmodule BB.LiveView.Plugs.Static do
       ".css" -> "text/css; charset=utf-8"
       ".js" -> "application/javascript; charset=utf-8"
       ".map" -> "application/json"
+      ".svg" -> "image/svg+xml"
       _ -> "application/octet-stream"
     end
   end

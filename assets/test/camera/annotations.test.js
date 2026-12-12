@@ -15,6 +15,7 @@ import {
   overlayShapes,
   preserveAspectRatio,
   primitiveShapes,
+  swatchStyle,
   toggleHidden,
   toggleShapes,
 } from "../../js/camera/annotations.js";
@@ -404,6 +405,7 @@ describe("toggles", () => {
           "data-role": "annotation-toggle",
           "data-layer": "eye/markers",
           "aria-pressed": "true",
+          style: "--bb-swatch: rgba(255, 0, 0, 1)",
         },
         text: "markers",
       },
@@ -415,10 +417,25 @@ describe("toggles", () => {
           "data-role": "annotation-toggle",
           "data-layer": "eye/faces",
           "aria-pressed": "true",
+          style: "--bb-swatch: rgba(255, 0, 0, 1)",
         },
         text: "faces",
       },
     ]);
+  });
+
+  test("take their swatch from the first colour the layer draws with", () => {
+    const BLUE = { red: 0, green: 0, blue: 1, alpha: 1 };
+    const outlined = { ...CIRCLE, outline_color: BLUE };
+
+    assert.deepEqual(swatchStyle([outlined]), { style: "--bb-swatch: rgba(0, 0, 255, 1)" });
+    assert.deepEqual(swatchStyle([CIRCLE]), { style: "--bb-swatch: rgba(255, 0, 0, 1)" });
+  });
+
+  test("have no swatch colour for a layer that draws with none", () => {
+    const uncoloured = { ...CIRCLE, fill_color: null };
+
+    assert.deepEqual(swatchStyle([uncoloured]), {});
   });
 
   test("show a hidden layer as not pressed", () => {

@@ -95,11 +95,26 @@ export function toggleShapes(layers, hidden) {
       "data-role": "annotation-toggle",
       "data-layer": name,
       "aria-pressed": String(!hidden.has(name)),
+      ...swatchStyle(layer.primitives),
     },
     text: layer.label,
   }));
 
   return [label, ...toggles];
+}
+
+// A toggle's swatch is the first colour its layer draws with.
+export function swatchStyle(primitives) {
+  const found = primitives
+    .flatMap(({ outline_color, fill_color, background_color, text_color }) => [
+      outline_color,
+      fill_color,
+      background_color,
+      text_color,
+    ])
+    .find((candidate) => candidate != null);
+
+  return found == null ? {} : { style: `--bb-swatch: ${colour(found)}` };
 }
 
 // Every layer is scaled the way the video's picture is, so it lines up with

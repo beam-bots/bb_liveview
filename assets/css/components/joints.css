@@ -86,7 +86,7 @@
 }
 
 .bb-joint[data-simulated="true"] .bb-slider {
-  accent-color: var(--bb-warn);
+  --bb-slider-thumb: var(--bb-warn);
 }
 
 .bb-joint-limit {

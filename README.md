@@ -19,6 +19,8 @@ Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) 
 
 ## Features
 
+- **Screens** - Operate, Tune and Events by default; declare your own screens and panels in the robot with the `dashboard` DSL
+- **Status Strip** - Safety, running commands and screen tabs, the same on every screen
 - **Safety Controls** - Arm/disarm robot with visual state indicators
 - **Joint Control** - Real-time sliders for all movable joints with position feedback
 - **3D Visualisation** - Interactive Three.js view with orbit controls showing live robot pose
@@ -26,6 +28,7 @@ Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) 
 - **Event Stream** - Monitor PubSub messages with filtering and pause/resume
 - **Command Execution** - Dynamic forms for robot commands based on DSL definitions
 - **Parameter Editor** - View and modify runtime parameters with type-specific controls
+- **Light and Dark Themes** - Dark by default, remembered per browser
 - **Cameras** - Discovers the robot's cameras and previews them over WebRTC, with the optional [`bb_camera_webrtc`](https://hex.pm/packages/bb_camera_webrtc)
 
 ## Installation
@@ -138,15 +141,45 @@ The `bb_dashboard/2` macro accepts the following options:
 | `:drive` | No | Adds the Drive widget; see [Drive](#drive) |
 | `:ice_servers` | No | STUN/TURN servers for camera previews; see [Cameras](#cameras) |
 
+## Screens
+
+Without configuration the dashboard has an **Operate** screen (the 3D view
+and cameras beside the commands and joints), a **Tune** screen when the robot
+has parameters, and an **Events** screen. Declare your own in the robot:
+
+```elixir
+defmodule MyRobot do
+  use BB, extensions: [BB.LiveView.Dashboard]
+
+  dashboard do
+    screen :operate do
+      main do
+        visualisation()
+        camera :head_camera
+      end
+
+      side do
+        commands [:home, :stow]
+        joints()
+      end
+    end
+  end
+end
+```
+
+The status strip and the Events screen are always there. See
+[Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html)
+and the [DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html).
+
 ## Dashboard Components
 
-### Safety Widget
+### Safety Pill
 
-Displays the robot's safety state and provides arm/disarm controls:
+Shows the robot's safety state in the status strip, with the one action that state allows:
 
-- **Disarmed** (grey) - Robot is safe, no motion possible
-- **Armed** (green) - Robot is ready to accept commands
-- **Error** (red) - Safety system detected an issue, requires force disarm
+- **Disarmed** - Robot is safe, no motion possible; **Arm**
+- **Armed** - Robot is ready to accept commands; **Disarm**
+- **Error** - Disarming failed; **Force disarm…**, after a confirmation
 
 ### Joint Control
 
@@ -186,7 +219,7 @@ Ticks stop arriving if the browser goes away, so `publish` should keep the robot
 ### Cameras
 
 When the robot declares cameras (with [`bb_camera`](https://hex.pm/packages/bb_camera)),
-the visual area gains a Cameras tab that previews them over WebRTC. Previews
+the Operate screen gains a Camera tab that previews them over WebRTC. Previews
 need the optional `bb_camera_webrtc` package:
 
 ```elixir
@@ -205,42 +238,49 @@ See the [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html) g
 
 Real-time PubSub message monitor:
 
-- Timestamp, path, message type, and payload preview
-- Pause/Resume to freeze the stream
-- Clear button to reset the message list
-- Auto-scrolls to show newest messages
+- **Topics** view: each topic's message type, rate and latest message
+- **Stream** view: every message, newest first, grouping repeats
+- Filters by source, message type and topic, and search
+- Pause/Resume, counting what arrived while paused; Clear
 
 ### Command Panel
 
 Execute robot commands defined in the DSL:
 
-- Tab navigation for multiple commands
+- Grouped by category, showing how many of each can run at once
+- Each command says whether it can run now, and why not
 - Dynamic form generation based on command arguments
-- State-aware availability (respects allowed states)
-- Result/error display after execution
+- Run and Cancel, with the last result
 
 ### Parameters
 
 View and edit runtime parameters:
 
-- Grouped by parameter path
+- A searchable tree of groups, including remote bridge parameters
 - Type-specific controls (toggles, sliders, text inputs)
 - Real-time updates via PubSub
-- Support for remote bridge parameters
+- Changes made this session, to revert or copy as config
 
 ## Styling
 
-The dashboard uses bundled CSS with CSS custom properties for theming. The default theme uses neutral greys with accent colours for status indicators.
+The dashboard uses bundled CSS with CSS custom properties for theming, in a
+dark and a light theme. The toggle in the status strip sets `data-theme` on
+the root element and remembers the choice in the browser.
 
-To customise, you can override the CSS custom properties in your own stylesheet:
+To customise, override the custom properties for either theme in your own
+stylesheet:
 
 ```css
-:root {
-  --bb-primary: #your-color;
-  --bb-success: #your-success-color;
-  --bb-danger: #your-danger-color;
+[data-theme="dark"] {
+  --bb-accent: #your-accent;
+  --bb-button: #your-button-colour;
+  --bb-ok: #your-ok-colour;
+  --bb-crit: #your-critical-colour;
 }
 ```
+
+The dashboard names Atkinson Hyperlegible Next and Mono as its fonts but
+doesn't bundle them; install them, or it falls back to the system's.
 
 ## Development
 
@@ -264,7 +304,7 @@ Visit `http://localhost:4000` to see the dashboard with a simulated WidowX-200 s
 ## Documentation
 
 - [Your First Dashboard](https://hexdocs.pm/bb_liveview/01-your-first-dashboard.html) - getting started tutorial
-- [Customise Dashboard Layout](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html) - creating custom layouts
+- [Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html) - declaring screens and panels
 - [How the dashboard's assets are served](https://hexdocs.pm/bb_liveview/how-dashboard-assets-are-served.html) - why they're served from the endpoint
 
 Full API documentation is available at [HexDocs](https://hexdocs.pm/bb_liveview).

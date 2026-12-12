@@ -123,11 +123,12 @@ end
 
 ## Where the previews live
 
-The dashboard's visual area is one panel with two tabs — **3D view** and
-**Cameras** — and opens on the 3D view. Safety, commands, joint control, the
-event stream and parameters are always on screen; only the expensive half is
-exclusive, because a WebGL context and a set of live video streams are not
-things to run side by side for no reason.
+On the Operate screen the main area has two tabs — **3D view** and
+**Camera** — and opens on the 3D view; commands and joint control stay beside
+it. Only one is shown at a time because a WebGL context and a set of live
+video streams are not things to run side by side for no reason. A screen you
+declare yourself can put cameras wherever you like, and nothing on a screen
+you aren't looking at is rendered at all.
 
 The Camera tab shows **one camera at a time**, picked from the camera names in
 the panel's header, with a **Compare all** button for a grid when you want to

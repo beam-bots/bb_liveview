@@ -113,20 +113,22 @@ SIMULATE=1 mix phx.server
 
 Navigate to `http://localhost:4000/robot` in your browser.
 
-You'll see the dashboard with all components:
+Across the top is the status strip: the robot's name, a tab for each
+screen, the commands running now, the safety pill and a light/dark toggle.
+It is on every screen, so arming and disarming are always one click away.
 
-- **Safety panel** (top left) - Shows current state, arm/disarm buttons
-- **Joint control** (left) - Sliders for each joint
-- **3D visualisation** (centre) - Interactive robot view
-- **Event stream** (right) - Real-time PubSub messages
-- **Commands** (bottom) - Forms for executing commands
-- **Parameters** (bottom right) - Runtime parameter editor
+Below it are the screens:
+
+- **Operate** - the 3D view (with a tab for each camera, if the robot has
+  any) beside the commands and the joint sliders
+- **Tune** - the parameter editor, if the robot has parameters
+- **Events** - every PubSub message the robot publishes
 
 ## Step 4: Interact with the Robot
 
 ### Arm the Robot
 
-Click the **Arm** button in the safety panel. The status changes from "Disarmed" to "Idle".
+Click **Arm** in the safety pill. It changes from "Disarmed" to "Armed".
 
 ### Move Joints
 
@@ -134,24 +136,32 @@ With the robot armed, drag the joint sliders. The 3D visualisation updates in re
 
 ### Execute Commands
 
-If your robot defines commands (like `move_to`), fill in the form fields and click execute. Results appear below the form.
+If your robot defines commands (like `move_to`), each has a row in the
+Commands panel saying whether it can run now. Click **Run**; a command that
+takes arguments opens a form first. A running command shows how long it has
+been running and a **Cancel** button, and appears in the status strip. The
+last result appears at the bottom of the panel.
 
 ### Monitor Events
 
-The event stream shows all PubSub messages. Use the filter input to narrow by path (e.g., `sensor.shoulder`).
+Open the **Events** screen. **Topics** shows each topic once, with its
+message rate and latest message; **Stream** shows every message, newest
+first. Click a source, message type or topic under **Filters** to show only
+that, or search by path, type or content.
 
 ### Disarm
 
-Click **Disarm** to safely stop the robot. Joint sliders become disabled.
+Click **Disarm** in the safety pill to stop the robot. Joint sliders become disabled.
 
 ## Understanding the Components
 
-### Safety Component
+### Safety Pill
 
-Subscribes to `[:state_machine]` and `[:safety]` channels. Displays:
-- Current operational state
-- Arm/disarm buttons (enabled based on state)
-- Error messages if disarm fails
+Shows the robot's safety state, read from `BB.Safety`, and the one action
+that state allows:
+- **Arm** when disarmed, **Disarm** when armed
+- **Force disarm…**, with a confirmation, when disarming failed
+- An error message if arming or disarming fails
 
 ### Joint Control Component
 
@@ -171,24 +181,24 @@ Uses Three.js to render the robot:
 ### Event Stream Component
 
 Subscribes to all robot PubSub channels. Features:
-- Path-based filtering
-- Pause/resume
+- Topics and Stream views
+- Filters by source, message type and topic, and search
+- Pause/resume, counting what arrived while paused
 - Expandable message details
-- Auto-scroll
 
 ### Command Component
 
-Generates forms from command definitions:
-- Reads arguments from DSL
-- Validates input types
-- Shows execution results
+Lists the robot's commands, grouped by category:
+- Shows whether each can run now, and why not
+- Generates argument forms from the DSL
+- Runs and cancels commands, and shows the last result
 
 ### Parameters Component
 
 Displays runtime parameters from `BB.Parameter`:
-- Grouped by category
-- Editable values
-- Real-time updates
+- A searchable tree of groups, including remote parameters behind bridges
+- An editor for each type
+- The changes made this session, to revert or copy as config
 
 ## Simulation vs Real Hardware
 
@@ -205,6 +215,6 @@ For real hardware:
 
 ## Next Steps
 
-- [Customise Dashboard Layout](../how-to/customise-dashboard-layout.md) - Create a custom layout
+- [Customise the Dashboard's Screens](../how-to/customise-dashboard-layout.md) - Choose your own screens and panels
 - Add authentication to protect the dashboard
 - Deploy to production with proper asset compilation

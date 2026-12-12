@@ -12,7 +12,10 @@ defmodule BB.LiveView.Components.Safety do
   | `:disarmed` | Disarmed | Arm |
   | `:armed` | Armed | Disarm |
   | `:disarming` | Disarming | — |
-  | `:error` | Error · disarm failed | Force disarm…, then Confirm |
+  | `:error` | Error | Force disarm…, then Confirm |
+
+  `:error` is latched by a disarm that failed or by a topology supervisor that
+  gave up; `BB.Safety` doesn't say which, so neither does the pill.
 
   The state is always read from `BB.Safety.state/1`. A `[:state_machine]`
   transition can name an operational state such as `:idle` or `:executing`,
@@ -52,7 +55,12 @@ defmodule BB.LiveView.Components.Safety do
   @impl Phoenix.LiveComponent
   def render(assigns) do
     ~H"""
-    <div class={["bb-safety", "bb-safety-#{@state}"]} data-role="safety" data-state={@state}>
+    <div
+      class={["bb-safety", "bb-safety-#{@state}"]}
+      data-role="safety"
+      data-state={@state}
+      title={if @state == :error, do: "The robot stopped after a fault and may not be safe. Check the hardware before force disarming."}
+    >
       <span class="bb-safety-text" data-role="safety-status">{label(@state, @busy, @show_force_confirm)}</span>
 
       <button
@@ -182,7 +190,7 @@ defmodule BB.LiveView.Components.Safety do
   defp label(_state, :disarm, _confirm), do: "Disarming…"
   defp label(_state, :force_disarm, _confirm), do: "Force disarming…"
   defp label(:error, nil, true), do: "Force disarm?"
-  defp label(:error, nil, false), do: "Error · disarm failed"
+  defp label(:error, nil, false), do: "Error"
   defp label(:disarming, nil, _confirm), do: "Disarming…"
 
   defp label(state, nil, _confirm) do

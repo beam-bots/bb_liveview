@@ -6,11 +6,15 @@ defmodule BB.LiveView.DashboardRobot do
   @moduledoc """
   A robot that declares its own dashboard screens: a split screen with tabs
   in `main`, and a grid screen with a custom panel.
+
+  Its topology supervisor gives up on the first crash, so a test can put it
+  in `:error` by killing one of the supervisor's children.
   """
   use BB, extensions: [BB.LiveView.Dashboard]
 
   settings do
     name(:dashboard_robot)
+    topology_max_restarts(0)
   end
 
   commands do

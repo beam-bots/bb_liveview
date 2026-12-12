@@ -67,5 +67,40 @@ defmodule BB.LiveView.Components.SafetyTest do
 
       assert_has(session, "[data-role=safety-status]", text: "Armed", timeout: 1000)
     end
+
+    @tag :capture_log
+    test "an error offers force disarm, after a confirmation", %{conn: conn} do
+      session =
+        conn
+        |> visit("/dashboard_robot")
+        |> assert_has("[data-role=safety][data-state=disarmed]")
+
+      exhaust_topology(DashboardRobot)
+
+      session
+      |> assert_has("[data-role=safety][data-state=error]", timeout: 1000)
+      |> assert_has("[data-role=safety-status]", text: "Error")
+      |> refute_has("[data-role=safety] button", text: "Arm")
+      |> click_button("[data-role=safety] button", "Force disarm…")
+      |> assert_has("[data-role=safety-status]", text: "Force disarm?")
+      |> click_button("[data-role=safety] button", "Confirm")
+      |> assert_has("[data-role=safety][data-state=disarmed]", timeout: 1000)
+
+      assert BB.Safety.state(DashboardRobot) == :disarmed
+    end
+  end
+
+  # With `topology_max_restarts 0`, killing any child of the topology
+  # supervisor makes it give up, which latches the robot in `:error`.
+  defp exhaust_topology(robot) do
+    topology = BB.Process.whereis(robot, BB.TopologySupervisor)
+    topology_ref = Process.monitor(topology)
+
+    topology
+    |> Supervisor.which_children()
+    |> Enum.find_value(fn {_id, pid, _type, _modules} -> is_pid(pid) && pid end)
+    |> Process.exit(:kill)
+
+    assert_receive {:DOWN, ^topology_ref, :process, ^topology, :shutdown}
   end
 end

@@ -586,6 +586,9 @@
 .bb-region-side {
   overflow: auto;
 }
+.bb-region-side > .bb-panel {
+  flex: none;
+}
 .bb-region-main > .bb-viewport-panel:not([hidden]) {
   display: flex;
   flex: 1;

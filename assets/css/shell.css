@@ -206,6 +206,12 @@
   overflow: auto;
 }
 
+/* Side panels keep their content's height and the region scrolls, rather
+   than every panel being squeezed into a scrollbox of its own. */
+.bb-region-side > .bb-panel {
+  flex: none;
+}
+
 .bb-region-main > .bb-viewport-panel:not([hidden]) {
   display: flex;
   flex: 1;

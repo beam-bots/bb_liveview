@@ -212,7 +212,7 @@
 
 .bb-event-topics .bb-event-columns,
 .bb-event-topics .bb-event-row-button {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 72px 64px minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 104px 64px minmax(0, 2fr);
 }
 
 .bb-event-stream-view .bb-event-columns,
@@ -312,6 +312,7 @@
 .bb-event-col-last,
 .bb-event-timestamp {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .bb-event-group-count {

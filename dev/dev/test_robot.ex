@@ -10,11 +10,14 @@ defmodule Dev.TestRobot do
   any hardware controllers - purely for UI testing and visualization.
 
   Its dashboard declares every panel the dashboard has, all together on the
-  **Kitchen sink** screen, with commands, a remote parameter bridge and a
-  tracker drawing over the camera so each panel has something to show.
+  **Kitchen sink** screen, with commands, a remote parameter bridge, a
+  tracker drawing over the camera and made-up battery, power, IMU and range
+  readings so each panel has something to show.
   """
   use BB, extensions: [BB.LiveView.Dashboard]
   import BB.Unit
+
+  alias BB.LiveView.Panel
 
   settings do
     name(:test_robot)
@@ -131,19 +134,31 @@ defmodule Dev.TestRobot do
       camera(:head_camera, span: {2, 2})
       commands(span: {2, 1})
       drive()
-      panel(DevWeb.KitchenSinkPanel,
+      joints([:waist, :shoulder, :elbow])
+      panel({Panel.BatteryState, sensor: :battery}, title: "Battery", span: {2, 1})
+      panel({Panel.PowerState, sensor: :power_bus}, title: "Power bus", span: {2, 1})
+      panel({Panel.Imu, sensor: :imu}, title: "IMU")
+      panel({Panel.Range, sensor: :sonar, refresh_rate: ~u(10 hertz)}, title: "Sonar")
+
+      panel({DevWeb.KitchenSinkPanel, greeting: "Hello from a custom panel"},
         title: "Custom panel",
-        options: [greeting: "Hello from a custom panel"]
+        span: {2, 1}
       )
 
-      joints([:waist, :shoulder, :elbow])
-      parameters([:balance, :flight], span: {3, 1})
+      parameters([:balance, :flight], span: {4, 1})
       event_stream(filter: [:command, :sensor], title: "Commands and sensors", span: {4, 1})
     end
   end
 
+  sensors do
+    sensor(:battery, {Dev.Readings, kind: :battery})
+  end
+
   topology do
     link :base_link do
+      sensor(:imu, {Dev.Readings, kind: :imu})
+      sensor(:power_bus, {Dev.Readings, kind: :power})
+      sensor(:sonar, {Dev.Readings, kind: :range})
       # A real `bb_camera` camera with no hardware behind it, previewed over
       # WebRTC exactly as a USB camera would be.
       sensor(:head_camera, {BB.Camera.Synthetic, width: 640, height: 480, clock: {:rate, 30}})

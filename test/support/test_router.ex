@@ -35,6 +35,7 @@ defmodule BB.LiveView.TestRouter do
     bb_dashboard("/annotated_robot", robot: BB.LiveView.AnnotatedRobot)
     bb_dashboard("/web_rtc_robot", robot: BB.LiveView.WebRTCRobot)
     bb_dashboard("/command_robot", robot: BB.LiveView.CommandRobot)
+    bb_dashboard("/dashboard_robot", robot: BB.LiveView.DashboardRobot)
     bb_dashboard("/dev_robot", robot: Dev.TestRobot)
     bb_dashboard("/joint_robot", robot: BB.LiveView.JointRobot)
     bb_dashboard("/planar_robot", robot: BB.LiveView.PlanarRobot)

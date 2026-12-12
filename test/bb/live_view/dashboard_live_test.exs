@@ -5,99 +5,131 @@
 defmodule BB.LiveView.DashboardLiveTest do
   use BB.LiveView.FeatureCase
 
-  describe "dashboard layout" do
-    test "shows robot name in header", %{conn: conn} do
+  alias BB.LiveView.DashboardRobot
+
+  describe "status strip" do
+    test "shows the robot's name", %{conn: conn} do
       conn
       |> visit("/robot")
       |> assert_has("h1", text: "TestRobot")
     end
 
-    test "shows connection status", %{conn: conn} do
+    test "shows the connection status", %{conn: conn} do
       conn
       |> visit("/robot")
       |> assert_has(".bb-connection-status")
     end
 
-    test "displays all widget sections", %{conn: conn} do
+    test "shows the safety pill and running commands", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-widget-title", text: "Safety")
-      |> assert_has(".bb-widget-title", text: "Commands")
-      |> assert_has(".bb-widget-title", text: "View")
-      |> refute_has("[role=tablist]")
-      |> assert_has(".bb-visualisation")
-      |> assert_has(".bb-widget-title", text: "Joint Control")
-      |> assert_has(".bb-widget-title", text: "Event Stream")
-      |> assert_has(".bb-widget-title", text: "Parameters")
+      |> assert_has(".bb-status-strip [data-role=safety]")
+      |> assert_has(".bb-status-strip [data-role=running-commands]", text: "Idle")
     end
 
-    test "uses grid layout structure", %{conn: conn} do
+    test "has a theme toggle", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-dashboard-grid")
-      |> assert_has(".bb-dashboard-sidebar")
-      |> assert_has(".bb-dashboard-main-area")
-      |> assert_has(".bb-dashboard-bottom")
-    end
-
-    test "shows dashboard content after loading", %{conn: conn} do
-      conn
-      |> visit("/robot")
-      |> assert_has(".bb-dashboard-content")
+      |> assert_has("#bb-theme-toggle[phx-hook=ThemeToggle]")
     end
   end
 
-  describe "widget integration" do
-    test "safety widget shows status and controls", %{conn: conn} do
+  describe "default screens" do
+    test "a robot without parameters gets Operate and Events", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-safety")
-      |> assert_has(".bb-safety-indicator")
-      |> assert_has(".bb-safety-text")
-      |> assert_has("button", text: "Arm")
-      |> assert_has("button", text: "Disarm")
+      |> assert_has("[data-role=screen-tab]", count: 2)
+      |> assert_has("[data-role=screen-tab][data-screen=operate]", text: "Operate")
+      |> assert_has("[data-role=screen-tab][data-screen=events]", text: "Events")
+      |> refute_has("[data-role=screen-tab][data-screen=tune]")
     end
 
-    test "joint control widget shows armed status", %{conn: conn} do
+    test "opens on the first screen", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-joint-control")
-      |> assert_has(".bb-armed-badge")
+      |> assert_has("[data-role=screen][data-screen=operate]")
+      |> assert_has("[data-role=screen-tab][aria-current=page]", text: "Operate")
     end
 
-    test "event stream widget is interactive", %{conn: conn} do
+    test "Operate has the 3D view in the main region and controls in the side", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-event-stream")
-      |> assert_has("button", text: "Pause")
-      |> assert_has("button", text: "Clear")
+      |> assert_has(".bb-region-main [data-panel=operate-visualisation]")
+      |> assert_has(".bb-region-main [phx-hook=Visualisation]")
+      |> refute_has("[role=tablist][aria-label=View]")
+      |> assert_has(".bb-region-side [data-panel=operate-commands]")
+      |> assert_has(".bb-region-side [data-panel=operate-joints]")
     end
 
-    test "command widget renders", %{conn: conn} do
+    test "the Events screen is reachable by its tab", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-command")
+      |> click_link("[data-role=screen-tab]", "Events")
+      |> assert_has("[data-role=screen][data-screen=events]")
+      |> assert_has("[data-panel=events-event_stream] .bb-event-stream")
+      |> refute_has("[data-panel=operate-visualisation]")
     end
 
-    test "visualisation widget has hook attached", %{conn: conn} do
+    test "an unknown screen falls back to the first", %{conn: conn} do
       conn
-      |> visit("/robot")
-      |> assert_has(".bb-visualisation")
+      |> visit("/robot?screen=nope")
+      |> assert_has("[data-role=screen][data-screen=operate]")
+    end
+
+    test "a robot with parameters also gets Tune", %{conn: conn} do
+      start_supervised!(BB.LiveView.ParameterRobot)
+
+      conn
+      |> visit("/parameter_robot")
+      |> assert_has("[data-role=screen-tab][data-screen=tune]", text: "Tune")
+      |> click_link("[data-role=screen-tab]", "Tune")
+      |> assert_has("[data-panel=tune-parameters] .bb-parameters")
+    end
+  end
+
+  describe "declared screens" do
+    setup do
+      start_supervised!(DashboardRobot)
+      :ok
+    end
+
+    test "replace the defaults, with Events last", %{conn: conn} do
+      conn
+      |> visit("/dashboard_robot")
+      |> assert_has("[data-role=screen-tab]", count: 3)
+      |> assert_has("[data-role=screen-tab][data-screen=operate]", text: "Operate")
+      |> assert_has("[data-role=screen-tab][data-screen=monitor]", text: "Wall")
+      |> assert_has("[data-role=screen-tab][data-screen=events]", text: "Events")
+      |> refute_has("[data-role=screen-tab][data-screen=tune]")
+    end
+
+    test "a split screen with two main panels switches between them", %{conn: conn} do
+      conn
+      |> visit("/dashboard_robot")
+      |> assert_has("[role=tablist] [data-role=view-tab]", count: 2)
+      |> assert_has("[data-role=view-tab][aria-selected=true]", text: "3D view")
       |> assert_has("[phx-hook=Visualisation]")
+      |> refute_has("[data-panel=operate-event_stream] .bb-event-stream")
+      |> click_button("[data-role=view-tab]", "Recent")
+      |> assert_has("[data-role=view-tab][aria-selected=true]", text: "Recent")
+      |> assert_has("[data-panel=operate-event_stream] .bb-event-stream")
+      |> refute_has("[phx-hook=Visualisation]")
     end
 
-    test "parameters widget renders", %{conn: conn} do
+    test "side panels render in the side region", %{conn: conn} do
       conn
-      |> visit("/robot")
-      |> assert_has(".bb-parameters")
+      |> visit("/dashboard_robot")
+      |> assert_has(".bb-region-side [data-panel=operate-commands]")
+      |> assert_has(".bb-region-side [data-panel=operate-joints]")
     end
-  end
 
-  describe "all widgets render correctly" do
-    test "renders exactly 6 widgets", %{conn: conn} do
+    test "a grid screen lays its panels out in columns", %{conn: conn} do
       conn
-      |> visit("/robot")
-      |> assert_has(".bb-widget", count: 6)
+      |> visit("/dashboard_robot?screen=monitor")
+      |> assert_has("[data-role=screen].bb-screen-grid[style*='--bb-columns: 3']")
+      |> assert_has("[data-panel=monitor-custom][style*='span 2']")
+      |> assert_has("[data-panel=monitor-custom] [data-role=note]", text: "hello")
+      |> assert_has("[data-panel=monitor-parameters] .bb-parameters")
     end
   end
 end

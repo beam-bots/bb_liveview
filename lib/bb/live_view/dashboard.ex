@@ -1,0 +1,327 @@
+# SPDX-FileCopyrightText: 2026 James Harton
+#
+# SPDX-License-Identifier: Apache-2.0
+
+defmodule BB.LiveView.Dashboard do
+  @moduledoc """
+  Declares the screens of a robot's dashboard.
+
+      defmodule MyRobot do
+        use BB, extensions: [BB.LiveView.Dashboard]
+
+        # ... topology, commands, parameters ...
+
+        dashboard do
+          screen :operate do
+            main do
+              visualisation()
+              camera :head_camera
+            end
+
+            side do
+              drive()
+              commands [:home, :stow]
+              joints()
+            end
+          end
+
+          screen :monitor do
+            layout :grid
+            columns 4
+
+            camera :head_camera, span: {2, 2}
+            event_stream filter: [:command]
+            panel MyAppWeb.WeatherPanel
+          end
+
+          screen :tune do
+            main do
+              parameters [:balance]
+            end
+          end
+        end
+      end
+
+  Each `screen` is a tab in the dashboard's status strip. A screen is either
+  split into a `main` region, whose panels become tabs over one large view,
+  and a `side` region, whose panels stack beside it; or, with `layout:
+  :grid`, a grid of `columns` columns in which each panel takes `span:
+  {columns, rows}` cells.
+
+  The status strip — safety, running commands — and the **Events** screen are
+  always there and can't be configured, so every Beam Bots dashboard behaves
+  the same in an emergency.
+
+  A robot without a `dashboard` section gets `default_screens/1`.
+
+  Compiling the robot fails if a panel names a joint, command, sensor or
+  parameter group the robot doesn't declare.
+  """
+
+  alias BB.LiveView.Dashboard.{Panel, Region, Screen}
+  alias Spark.Dsl.Extension
+
+  @span [
+    type: {:tuple, [:pos_integer, :pos_integer]},
+    default: {1, 1},
+    doc: "The `{columns, rows}` a panel takes on a `:grid` screen."
+  ]
+
+  @title [type: :string, doc: "The panel's heading. Each panel type has its own default."]
+
+  @common_schema [span: @span, title: @title]
+
+  @visualisation %Spark.Dsl.Entity{
+    name: :visualisation,
+    describe: "The 3D view of the robot's visuals.",
+    target: Panel,
+    auto_set_fields: [type: :visualisation],
+    schema: @common_schema
+  }
+
+  @camera %Spark.Dsl.Entity{
+    name: :camera,
+    describe: """
+    A live camera preview. Name a camera sensor to show only that camera, or
+    leave it out to show every camera with a picker. Needs `bb_camera`, and
+    `bb_camera_webrtc` for the preview itself.
+    """,
+    examples: ["camera :head_camera", "camera()"],
+    target: Panel,
+    args: [{:optional, :camera}],
+    auto_set_fields: [type: :camera],
+    schema:
+      [camera: [type: :atom, doc: "The camera sensor to show. Every camera when left out."]] ++
+        @common_schema
+  }
+
+  @joints %Spark.Dsl.Entity{
+    name: :joints,
+    describe: "Position sliders for movable joints.",
+    examples: ["joints()", "joints [:shoulder, :elbow]"],
+    target: Panel,
+    args: [{:optional, :joints, :all}],
+    auto_set_fields: [type: :joints],
+    schema:
+      [
+        joints: [
+          type: {:or, [{:in, [:all]}, {:list, :atom}]},
+          default: :all,
+          doc: "The joints to show, in this order, or `:all` movable joints."
+        ]
+      ] ++ @common_schema
+  }
+
+  @commands %Spark.Dsl.Entity{
+    name: :commands,
+    describe: "Run and cancel commands, grouped by category.",
+    examples: ["commands()", "commands [:home, :stow]"],
+    target: Panel,
+    args: [{:optional, :commands, :all}],
+    auto_set_fields: [type: :commands],
+    schema:
+      [
+        commands: [
+          type: {:or, [{:in, [:all]}, {:list, :atom}]},
+          default: :all,
+          doc: "The commands to offer, or `:all` of them."
+        ]
+      ] ++ @common_schema
+  }
+
+  @parameters %Spark.Dsl.Entity{
+    name: :parameters,
+    describe: """
+    The parameter editor. Name groups by their top-level name, or by path for
+    a nested group (`[:servos, :left_wheel]`). A bridge's name shows its
+    remote parameters.
+    """,
+    examples: ["parameters()", "parameters [:balance, [:servos, :left_wheel]]"],
+    target: Panel,
+    args: [{:optional, :groups, :all}],
+    auto_set_fields: [type: :parameters],
+    schema:
+      [
+        groups: [
+          type: {:or, [{:in, [:all]}, {:list, {:or, [:atom, {:list, :atom}]}}]},
+          default: :all,
+          doc: "The groups to show, or `:all` of them."
+        ]
+      ] ++ @common_schema
+  }
+
+  @drive %Spark.Dsl.Entity{
+    name: :drive,
+    describe: """
+    Hold-to-drive with the keyboard or an on-screen pad. Uses the `:drive`
+    option given to `BB.LiveView.Router.bb_dashboard/2`.
+    """,
+    target: Panel,
+    auto_set_fields: [type: :drive],
+    schema: @common_schema
+  }
+
+  @event_stream %Spark.Dsl.Entity{
+    name: :event_stream,
+    describe: "A live list of the messages the robot publishes.",
+    examples: ["event_stream()", "event_stream filter: [:command, :state_machine]"],
+    target: Panel,
+    auto_set_fields: [type: :event_stream],
+    schema:
+      [
+        filter: [
+          type: {:list, :atom},
+          doc: "Only show messages whose path starts with one of these, e.g. `:sensor`."
+        ]
+      ] ++ @common_schema
+  }
+
+  @custom %Spark.Dsl.Entity{
+    name: :panel,
+    describe: """
+    Any `Phoenix.LiveComponent` of your own. It is given `robot_module` and
+    the `options` as assigns.
+    """,
+    examples: ["panel MyAppWeb.WeatherPanel", "panel MyAppWeb.Gauge, options: [signal: :battery]"],
+    target: Panel,
+    args: [:component],
+    auto_set_fields: [type: :custom],
+    schema:
+      [
+        component: [type: :atom, required: true, doc: "The LiveComponent to render."],
+        options: [type: :keyword_list, default: [], doc: "Extra assigns for the component."]
+      ] ++ @common_schema
+  }
+
+  @panels [
+    @camera,
+    @commands,
+    @custom,
+    @drive,
+    @event_stream,
+    @joints,
+    @parameters,
+    @visualisation
+  ]
+
+  @main %Spark.Dsl.Entity{
+    name: :main,
+    describe: "The large region of a split screen. Several panels become tabs.",
+    target: Region,
+    auto_set_fields: [region: :main],
+    entities: [panels: @panels]
+  }
+
+  @side %Spark.Dsl.Entity{
+    name: :side,
+    describe: "The region beside `main`, whose panels stack.",
+    target: Region,
+    auto_set_fields: [region: :side],
+    entities: [panels: @panels]
+  }
+
+  @screen %Spark.Dsl.Entity{
+    name: :screen,
+    describe: "A screen of the dashboard, shown as a tab in the status strip.",
+    target: Screen,
+    args: [:name],
+    identifier: :name,
+    entities: [main: [@main], side: [@side], panels: @panels],
+    singleton_entity_keys: [:main, :side],
+    schema: [
+      name: [type: :atom, required: true, doc: "The screen's name."],
+      title: [type: :string, doc: "The tab's label. Defaults to the name, capitalised."],
+      layout: [
+        type: {:in, [:split, :grid]},
+        default: :split,
+        doc: "`:split` into `main` and `side` regions, or a `:grid` of panels."
+      ],
+      columns: [
+        type: :pos_integer,
+        default: 4,
+        doc: "How many columns a `:grid` screen has."
+      ]
+    ]
+  }
+
+  @dashboard %Spark.Dsl.Section{
+    name: :dashboard,
+    describe: "The screens of the robot's `bb_liveview` dashboard.",
+    entities: [@screen]
+  }
+
+  use Extension,
+    sections: [@dashboard],
+    transformers: [BB.LiveView.Dashboard.Transformers.ValidateDashboard]
+
+  @events %Screen{
+    name: :events,
+    title: "Events",
+    layout: :grid,
+    columns: 1,
+    panels: [%Panel{type: :event_stream}]
+  }
+
+  @doc """
+  The screens a robot's dashboard shows: the ones it declares, or
+  `default_screens/1` when it declares none, followed by the Events screen.
+
+  ## Options
+
+    * `:drive?` - whether the dashboard has a drive configured. Default
+      screens only include a drive panel when it does.
+    * `:cameras?` - whether the robot has cameras. Default screens only
+      include a camera panel when it does.
+    * `:parameters?` - whether the robot has parameters. Default screens
+      only include Tune when it does.
+  """
+  @spec screens(module(), keyword()) :: [Screen.t()]
+  def screens(robot, opts \\ []) do
+    case declared_screens(robot) do
+      [] -> default_screens(opts)
+      screens -> screens
+    end
+    |> Enum.concat([@events])
+  end
+
+  @doc "The screens a robot declares in its `dashboard` section."
+  @spec declared_screens(module()) :: [Screen.t()]
+  def declared_screens(robot) do
+    if Code.ensure_loaded?(robot) and function_exported?(robot, :spark_dsl_config, 0),
+      do: Extension.get_entities(robot, [:dashboard]),
+      else: []
+  end
+
+  @doc """
+  The screens of a robot that declares none: **Operate**, with the 3D view
+  and cameras over drive, commands and joints, and **Tune**, with the
+  parameter editor, if the robot has parameters.
+
+  Takes the same options as `screens/2`. The robot's own parameters and
+  those its components register are only known once it runs, so the caller
+  says whether there are any.
+  """
+  @spec default_screens(keyword()) :: [Screen.t()]
+  def default_screens(opts \\ []) do
+    main =
+      [%Panel{type: :visualisation}] ++
+        if(opts[:cameras?], do: [%Panel{type: :camera}], else: [])
+
+    side =
+      if(opts[:drive?], do: [%Panel{type: :drive}], else: []) ++
+        [%Panel{type: :commands}, %Panel{type: :joints}]
+
+    operate = %Screen{
+      name: :operate,
+      main: %Region{region: :main, panels: main},
+      side: %Region{region: :side, panels: side}
+    }
+
+    tune = %Screen{
+      name: :tune,
+      main: %Region{region: :main, panels: [%Panel{type: :parameters}]}
+    }
+
+    if opts[:parameters?], do: [operate, tune], else: [operate]
+  end
+end

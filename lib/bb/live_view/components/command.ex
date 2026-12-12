@@ -4,13 +4,17 @@
 
 defmodule BB.LiveView.Components.Command do
   @moduledoc """
-  LiveComponent for executing robot commands.
+  LiveComponent for running and cancelling robot commands.
 
-  Displays available commands in tabs with:
-  - Dynamic form for each command's arguments
-  - Execute button with loading state
-  - Result/error display
-  - State-aware command availability
+  Commands are grouped by category. Each category shows how many of its
+  concurrency slots are in use, and each command shows whether it can run —
+  ready, running, waiting on a robot state, or blocked by another command in
+  its category — with one button to run or cancel it. A command that takes
+  arguments opens a form under its row. The outcome of the last command this
+  panel ran sits at the bottom.
+
+  Pass `only:` a list of command names to show just those; the default is
+  `:all`.
   """
   use Phoenix.LiveComponent
 
@@ -21,42 +25,35 @@ defmodule BB.LiveView.Components.Command do
   def mount(socket) do
     {:ok,
      assign(socket,
+       title: "Commands",
+       only: :all,
        commands: [],
+       category_limits: %{},
+       category_order: [],
        running: [],
-       active_tab: nil,
        state: :disarmed,
-       executing: nil,
-       result: nil,
-       error: nil,
-       form_values: %{}
+       collapsed: MapSet.new(),
+       open_form: nil,
+       form_values: %{},
+       last: nil
      )}
   end
 
   @impl Phoenix.LiveComponent
-  def update(%{event: {:state_changed, new_state}}, socket) do
-    {:ok, socket |> assign(:state, new_state) |> refresh_running()}
+  def update(%{event: {:state_changed, _state}}, socket) do
+    {:ok, refresh(socket)}
   end
 
   def update(%{event: :commands_changed}, socket) do
-    {:ok, refresh_running(socket)}
+    {:ok, refresh(socket)}
   end
 
-  def update(%{event: {:command_result, result}}, socket) do
-    {:ok,
-     socket
-     |> assign(:executing, nil)
-     |> assign(:result, result)
-     |> assign(:error, nil)
-     |> refresh_running()}
+  def update(%{event: {:command_result, {name, text}}}, socket) do
+    {:ok, socket |> assign(:last, %{name: name, outcome: :ok, text: text}) |> refresh()}
   end
 
-  def update(%{event: {:command_error, error}}, socket) do
-    {:ok,
-     socket
-     |> assign(:executing, nil)
-     |> assign(:result, nil)
-     |> assign(:error, error)
-     |> refresh_running()}
+  def update(%{event: {:command_error, {name, text}}}, socket) do
+    {:ok, socket |> assign(:last, %{name: name, outcome: :error, text: text}) |> refresh()}
   end
 
   def update(%{robot_module: robot_module} = assigns, socket) do
@@ -74,128 +71,389 @@ defmodule BB.LiveView.Components.Command do
     {:ok, assign(socket, assigns)}
   end
 
-  defp initialize_for_robot(socket, robot_module) do
-    case load_robot_state(robot_module) do
-      {:ok, commands, state} ->
-        active_tab = if commands != [], do: hd(commands).name, else: nil
-
-        socket
-        |> assign(:robot_module, robot_module)
-        |> assign(:commands, commands)
-        |> assign(:state, state)
-        |> assign(:active_tab, active_tab)
-        |> refresh_running()
-
-      :error ->
-        assign(socket, :robot_module, robot_module)
-    end
-  end
-
-  defp load_robot_state(robot_module) do
-    if valid_robot?(robot_module) do
-      try do
-        commands = discover_commands(robot_module)
-        state = RobotRuntime.state(robot_module)
-        {:ok, commands, state}
-      rescue
-        ArgumentError -> :error
-      end
-    else
-      :error
-    end
-  end
-
   @impl Phoenix.LiveComponent
   def render(assigns) do
+    assigns = assign(assigns, :groups, groups(assigns))
+
     ~H"""
     <div class="bb-command">
-      <div :if={@running != []} class="bb-command-running">
-        <h4 class="bb-command-running-title">Running</h4>
-
-        <div :for={entry <- @running} class="bb-command-running-entry">
-          <span class="bb-command-name">{entry.name}</span>
-          <span class="bb-command-running-since">{entry.started_at}</span>
-
-          <button
-            type="button"
-            class="bb-button bb-button-danger"
-            phx-click="cancel"
-            phx-target={@myself}
-            phx-value-execution-id={entry.execution_id}
-          >
-            Cancel
-          </button>
-        </div>
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@title}</h2>
+        <span class="bb-panel-actions bb-command-summary" data-role="commands-summary">
+          {summary(@running)}
+        </span>
       </div>
 
-      <div :if={@commands == []} class="bb-empty-state">
-        <p class="bb-empty-state-message">No commands available</p>
-      </div>
-
-      <div :if={@commands != []}>
-        <div class="bb-command-tabs">
-          <button
-            :for={cmd <- @commands}
-            type="button"
-            class={"bb-command-tab #{if cmd.name == @active_tab, do: "active", else: ""}"}
-            phx-click="select_tab"
-            phx-target={@myself}
-            phx-value-tab={cmd.name}
-          >
-            {cmd.name}
-          </button>
+      <div class="bb-panel-body">
+        <div :if={@groups == []} class="bb-empty-state">
+          <p class="bb-empty-state-message">No commands available</p>
         </div>
 
-        <div :if={@active_tab} class="bb-command-content">
-          <% cmd = Enum.find(@commands, fn c -> c.name == @active_tab end) %>
-          <% can_execute = @state in cmd.allowed_states %>
-
-          <div class="bb-command-header">
-            <span class="bb-command-name">{cmd.name}</span>
-            <span class={"bb-state-badge #{if can_execute, do: "allowed", else: "blocked"}"}>
-              {if can_execute, do: "Ready", else: "Requires: #{Enum.join(cmd.allowed_states, ", ")}"}
+        <div
+          :for={group <- @groups}
+          class="bb-command-category"
+          data-role="command-category"
+          data-category={group.name}
+        >
+          <button
+            :if={show_categories?(@groups)}
+            type="button"
+            class="bb-command-category-toggle"
+            aria-expanded={to_string(group.expanded)}
+            phx-click="toggle_category"
+            phx-value-category={group.name}
+            phx-target={@myself}
+          >
+            <span class="bb-command-caret" aria-hidden="true">
+              {if group.expanded, do: "▾", else: "▸"}
             </span>
+            <span class="bb-command-category-name">{humanise(group.name)}</span>
+            <span class="bb-command-slots" aria-hidden="true">
+              <span
+                :for={slot <- 1..group.limit}
+                class="bb-command-slot"
+                data-filled={to_string(slot <= group.used)}
+              />
+            </span>
+            <span class="bb-command-capacity" data-role="command-capacity">
+              {capacity(group)}
+            </span>
+          </button>
+
+          <div
+            :if={group.expanded}
+            class={["bb-command-list", show_categories?(@groups) && "bb-command-list-nested"]}
+          >
+            <%= for row <- group.rows do %>
+              <div
+                class="bb-command-row"
+                data-role="command"
+                data-command={row.command.name}
+                data-status={status_name(row.status)}
+              >
+                <div class="bb-command-text">
+                  <span class="bb-command-name">{row.command.name}</span>
+                  <span class="bb-command-status" data-role="command-status">
+                    <.status id={@id} row={row} />
+                  </span>
+                </div>
+
+                <.action myself={@myself} row={row} open?={@open_form == row.command.name} />
+              </div>
+
+              <form
+                :if={@open_form == row.command.name}
+                class="bb-command-form"
+                data-role="command-form"
+                phx-submit="execute"
+                phx-target={@myself}
+              >
+                <input type="hidden" name="command" value={row.command.name} />
+
+                <label :for={arg <- row.command.arguments} class="bb-command-field">
+                  <span class="bb-command-field-name">
+                    {arg.name}
+                    <span :if={arg.required} class="bb-command-required" aria-label="required">
+                      *
+                    </span>
+                  </span>
+                  {render_input(arg, Map.get(@form_values, row.command.name, %{}))}
+                  <span :if={arg.doc} class="bb-command-field-doc">{arg.doc}</span>
+                </label>
+
+                <div class="bb-command-form-actions">
+                  <button
+                    type="submit"
+                    class="bb-button bb-button-primary"
+                    disabled={row.status != :ready}
+                  >
+                    Run
+                  </button>
+                </div>
+              </form>
+            <% end %>
           </div>
+        </div>
+      </div>
 
-          <form phx-submit="execute" phx-target={@myself}>
-            <input type="hidden" name="command" value={cmd.name} />
-
-            <div :if={cmd.arguments == []} class="bb-no-args">
-              No arguments required
-            </div>
-
-            <div :for={arg <- cmd.arguments} class="bb-form-field">
-              <label>
-                {arg.name}
-                <span :if={arg.required} class="bb-required">*</span>
-              </label>
-
-              <%= render_input(arg, Map.get(@form_values, @active_tab, %{})) %>
-
-              <span :if={arg.doc} class="bb-field-doc">{arg.doc}</span>
-            </div>
-
-            <button
-              type="submit"
-              class="bb-button bb-button-primary"
-              disabled={not can_execute or @executing != nil}
-            >
-              {if @executing == cmd.name, do: "Running…", else: "Execute"}
-            </button>
-
-          </form>
-
-          <div :if={@result} class="bb-command-result success">
-            <pre>{@result}</pre>
-          </div>
-
-          <div :if={@error} class="bb-command-result error">
-            <pre>{@error}</pre>
-          </div>
+      <div :if={@last} class="bb-command-footer">
+        <div class="bb-command-last" data-role="last-result" data-outcome={@last.outcome}>
+          {@last.name} · {@last.text}
         </div>
       </div>
     </div>
     """
+  end
+
+  @impl Phoenix.LiveComponent
+  def handle_event("toggle_category", %{"category" => category}, socket) do
+    category = String.to_existing_atom(category)
+    collapsed = socket.assigns.collapsed
+
+    collapsed =
+      if MapSet.member?(collapsed, category),
+        do: MapSet.delete(collapsed, category),
+        else: MapSet.put(collapsed, category)
+
+    {:noreply, assign(socket, :collapsed, collapsed)}
+  end
+
+  def handle_event("toggle_form", %{"command" => command}, socket) do
+    command = String.to_existing_atom(command)
+    open_form = if socket.assigns.open_form == command, do: nil, else: command
+    {:noreply, assign(socket, :open_form, open_form)}
+  end
+
+  def handle_event("execute", %{"command" => cmd_name} = params, socket) do
+    execute_command(socket, String.to_existing_atom(cmd_name), Map.get(params, "args", %{}))
+  end
+
+  def handle_event("cancel", %{"execution-id" => execution_id}, socket) do
+    BB.Command.cancel(socket.assigns.robot_module, execution_id)
+    {:noreply, refresh(socket)}
+  end
+
+  attr(:id, :string, required: true)
+  attr(:row, :map, required: true)
+
+  defp status(%{row: %{status: {:running, entry}}} = assigns) do
+    assigns = assign(assigns, :entry, entry)
+
+    ~H"""
+    Running ·
+    <span
+      id={"#{@id}-elapsed-#{@entry.execution_id}"}
+      phx-hook="Elapsed"
+      phx-update="ignore"
+      data-since={DateTime.to_iso8601(@entry.started_at)}
+    >
+      {Calendar.strftime(@entry.started_at, "%H:%M:%S")}
+    </span>
+    """
+  end
+
+  defp status(%{row: %{status: :requires, command: command}} = assigns) do
+    assigns = assign(assigns, :states, Enum.join(command.allowed_states, " or "))
+
+    ~H"""
+    Requires {@states}
+    """
+  end
+
+  defp status(%{row: %{status: {:blocked, other}, command: command}} = assigns) do
+    assigns = assign(assigns, other: other.name, category: command.category)
+
+    ~H"""
+    Blocked · {@other} is using {@category}
+    """
+  end
+
+  defp status(%{row: %{command: %{arguments: []}}} = assigns) do
+    ~H"""
+    Ready
+    """
+  end
+
+  defp status(assigns) do
+    ~H"""
+    Ready · takes arguments
+    """
+  end
+
+  attr(:myself, :any, required: true)
+  attr(:row, :map, required: true)
+  attr(:open?, :boolean, required: true)
+
+  defp action(%{row: %{status: {:running, entry}}} = assigns) do
+    assigns = assign(assigns, :entry, entry)
+
+    ~H"""
+    <button
+      type="button"
+      class="bb-button bb-command-cancel"
+      phx-click="cancel"
+      phx-value-execution-id={@entry.execution_id}
+      phx-target={@myself}
+    >
+      Cancel
+    </button>
+    """
+  end
+
+  defp action(%{open?: true} = assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="bb-button bb-button-outline"
+      aria-expanded="true"
+      phx-click="toggle_form"
+      phx-value-command={@row.command.name}
+      phx-target={@myself}
+    >
+      Close
+    </button>
+    """
+  end
+
+  defp action(%{row: %{status: :ready, command: %{arguments: []}}} = assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="bb-button bb-button-primary"
+      phx-click="execute"
+      phx-value-command={@row.command.name}
+      phx-target={@myself}
+    >
+      Run
+    </button>
+    """
+  end
+
+  defp action(%{row: %{status: :ready}} = assigns) do
+    ~H"""
+    <button
+      type="button"
+      class="bb-button bb-button-primary"
+      aria-expanded="false"
+      phx-click="toggle_form"
+      phx-value-command={@row.command.name}
+      phx-target={@myself}
+    >
+      Run
+    </button>
+    """
+  end
+
+  defp action(assigns) do
+    ~H"""
+    <button type="button" class="bb-button" disabled>Run</button>
+    """
+  end
+
+  defp initialize_for_robot(socket, robot_module) do
+    if valid_robot?(robot_module) do
+      categories = DslInfo.categories(robot_module)
+
+      socket
+      |> assign(:robot_module, robot_module)
+      |> assign(:commands, discover_commands(robot_module))
+      |> assign(:category_order, category_order(categories))
+      |> assign(:category_limits, DslInfo.category_limits(robot_module))
+      |> refresh()
+    else
+      assign(socket, :robot_module, robot_module)
+    end
+  end
+
+  # The default category holds whatever wasn't given one, so it reads best
+  # after the categories the robot names.
+  defp category_order(categories) do
+    {default, named} = Enum.split_with(categories, &(&1.name == :default))
+    Enum.map(named ++ default, & &1.name)
+  end
+
+  # Read straight from the robot's registry rather than tracking what this
+  # component started: an operator needs to stop commands kicked off by
+  # automation, another dashboard, or a previous session too.
+  defp refresh(socket) do
+    robot_module = socket.assigns[:robot_module]
+
+    if valid_robot?(robot_module) do
+      assign(socket, running: list_running(robot_module), state: current_state(robot_module))
+    else
+      socket
+    end
+  end
+
+  defp list_running(robot_module) do
+    robot_module
+    |> BB.Command.list()
+    |> Enum.sort_by(& &1.started_at, DateTime)
+    |> Enum.map(&%{&1 | execution_id: BB.Command.encode_execution_id(&1.execution_id)})
+  rescue
+    ArgumentError -> []
+  end
+
+  # `BB.Robot.Runtime.state/1` reports `:executing` while an `:idle` robot runs
+  # a command, but the runtime checks a command's `allowed_states` against the
+  # operational state underneath, so that is what decides here too.
+  defp current_state(robot_module) do
+    case BB.Safety.state(robot_module) do
+      :armed -> RobotRuntime.operational_state(robot_module)
+      safety_state -> safety_state
+    end
+  rescue
+    ArgumentError -> :disarmed
+  catch
+    :exit, _reason -> :disarmed
+  end
+
+  defp groups(assigns) do
+    commands = visible_commands(assigns.commands, assigns.only)
+
+    assigns.category_order
+    |> Enum.map(fn category -> {category, Enum.filter(commands, &(&1.category == category))} end)
+    |> Enum.reject(fn {_category, members} -> members == [] end)
+    |> Enum.map(fn {category, members} -> group(category, members, assigns) end)
+  end
+
+  defp group(category, members, assigns) do
+    running = Enum.filter(assigns.running, &(&1.category == category))
+    limit = Map.get(assigns.category_limits, category, 1)
+
+    %{
+      name: category,
+      limit: limit,
+      used: min(length(running), limit),
+      expanded: not MapSet.member?(assigns.collapsed, category),
+      rows:
+        Enum.map(members, &%{command: &1, status: command_status(&1, running, limit, assigns)})
+    }
+  end
+
+  defp visible_commands(commands, :all), do: commands
+  defp visible_commands(commands, only), do: Enum.filter(commands, &(&1.name in only))
+
+  defp show_categories?([%{name: :default}]), do: false
+  defp show_categories?(_groups), do: true
+
+  defp command_status(command, running_in_category, limit, assigns) do
+    {mine, others} = Enum.split_with(running_in_category, &(&1.name == command.name))
+
+    cond do
+      mine != [] -> {:running, hd(mine)}
+      not allowed?(command, assigns.state) -> :requires
+      blocked?(command, running_in_category, limit) -> {:blocked, hd(others)}
+      true -> :ready
+    end
+  end
+
+  defp allowed?(_command, state) when state in [:error, :disarming], do: false
+  defp allowed?(command, state), do: state in command.allowed_states
+
+  defp blocked?(command, running_in_category, limit) do
+    length(running_in_category) >= limit and not preempts?(command)
+  end
+
+  defp preempts?(%{cancel: :*}), do: true
+  defp preempts?(%{cancel: categories, category: category}), do: category in categories
+
+  defp status_name({status, _detail}), do: status
+  defp status_name(status), do: status
+
+  defp summary([]), do: "Nothing running"
+  defp summary(running), do: "#{length(running)} running"
+
+  defp capacity(%{used: used, limit: 1}), do: "#{used} of 1 running · one at a time"
+
+  defp capacity(%{used: used, limit: limit}),
+    do: "#{used} of #{limit} running · up to #{limit} at once"
+
+  defp humanise(category) do
+    category
+    |> Atom.to_string()
+    |> String.replace("_", " ")
+    |> String.capitalize()
   end
 
   defp render_input(arg, form_values) do
@@ -206,7 +464,13 @@ defmodule BB.LiveView.Components.Command do
         assigns = %{arg: arg, checked: value == true or value == "true"}
 
         ~H"""
-        <input type="checkbox" name={"args[#{@arg.name}]"} value="true" checked={@checked} />
+        <input
+          type="checkbox"
+          class="bb-command-checkbox"
+          name={"args[#{@arg.name}]"}
+          value="true"
+          checked={@checked}
+        />
         """
 
       "enum:" <> values_str ->
@@ -214,7 +478,7 @@ defmodule BB.LiveView.Components.Command do
         assigns = %{arg: arg, values: values, value: value}
 
         ~H"""
-        <select name={"args[#{@arg.name}]"}>
+        <select name={"args[#{@arg.name}]"} class="bb-select">
           <option :for={v <- @values} value={v} selected={v == @value}>{v}</option>
         </select>
         """
@@ -266,116 +530,58 @@ defmodule BB.LiveView.Components.Command do
     |> Enum.map(&String.trim/1)
   end
 
-  @impl Phoenix.LiveComponent
-  def handle_event("select_tab", %{"tab" => tab}, socket) do
-    tab_atom = String.to_existing_atom(tab)
-    {:noreply, assign(socket, active_tab: tab_atom, result: nil, error: nil)}
-  end
-
-  def handle_event("execute", %{"command" => cmd_name, "args" => args}, socket) do
-    execute_command(socket, cmd_name, args)
-  end
-
-  def handle_event("execute", %{"command" => cmd_name}, socket) do
-    execute_command(socket, cmd_name, %{})
-  end
-
-  def handle_event("cancel", %{"execution-id" => execution_id}, socket) do
-    BB.Command.cancel(socket.assigns.robot_module, execution_id)
-    {:noreply, refresh_running(socket)}
-  end
-
   defp execute_command(socket, cmd_name, args) do
-    cmd_atom = String.to_existing_atom(cmd_name)
-
     if valid_robot?(socket.assigns.robot_module) do
-      parsed_args = parse_args(args)
-
-      # Stash the submitted form values per-command so the next render after
-      # the command completes shows what the user typed rather than reverting
-      # to declared defaults. Keys come back from the form as strings; convert
-      # them to atoms so render_input's `Map.get(form_values, arg.name, ...)`
-      # lookups hit.
+      # Stash the submitted form values per-command so the form shows what the
+      # user typed the next time it opens rather than reverting to declared
+      # defaults. Keys come back from the form as strings; convert them to
+      # atoms so render_input's `Map.get(form_values, arg.name, ...)` lookups
+      # hit.
       args_by_atom_key = Map.new(args, fn {k, v} -> {String.to_existing_atom(k), v} end)
-      form_values = Map.put(socket.assigns.form_values, cmd_atom, args_by_atom_key)
+      form_values = Map.put(socket.assigns.form_values, cmd_name, args_by_atom_key)
+      socket = assign(socket, form_values: form_values, open_form: nil)
 
-      socket =
-        socket
-        |> assign(:form_values, form_values)
-        |> assign(:result, nil)
-        |> assign(:error, nil)
-
-      case RobotRuntime.execute(socket.assigns.robot_module, cmd_atom, parsed_args) do
+      case RobotRuntime.execute(socket.assigns.robot_module, cmd_name, parse_args(args)) do
         {:ok, pid} ->
-          await_command(socket, pid)
-
-          {:noreply, socket |> assign(:executing, cmd_atom) |> refresh_running()}
+          await_command(socket, cmd_name, pid)
+          {:noreply, refresh(socket)}
 
         {:error, reason} ->
-          {:noreply, assign(socket, :error, inspect(reason))}
+          last = %{name: cmd_name, outcome: :error, text: format_reason(reason)}
+          {:noreply, socket |> assign(:last, last) |> refresh()}
       end
     else
-      {:noreply, assign(socket, :error, "No valid robot connected")}
+      last = %{name: cmd_name, outcome: :error, text: "No valid robot connected"}
+      {:noreply, assign(socket, :last, last)}
     end
   end
 
-  # Read straight from the robot's registry rather than tracking what this
-  # component started: an operator needs to stop commands kicked off by
-  # automation, another dashboard, or a previous session too.
-  defp refresh_running(socket) do
-    running =
-      case socket.assigns[:robot_module] do
-        nil ->
-          []
-
-        robot_module ->
-          robot_module
-          |> BB.Command.list()
-          |> Enum.sort_by(& &1.started_at, DateTime)
-          |> Enum.map(&format_running/1)
-      end
-
-    assign(socket, :running, running)
-  end
-
-  defp format_running(entry) do
-    %{
-      name: entry.name,
-      execution_id: BB.Command.encode_execution_id(entry.execution_id),
-      started_at: Calendar.strftime(entry.started_at, "%H:%M:%S")
-    }
-  end
+  defp format_reason(reason) when is_exception(reason), do: Exception.message(reason)
+  defp format_reason(reason), do: inspect({:error, reason})
 
   defp parse_args(args) do
-    args
-    |> Enum.map(fn {k, v} -> {String.to_existing_atom(k), parse_value(v)} end)
-    |> Map.new()
+    Map.new(args, fn {k, v} -> {String.to_existing_atom(k), parse_value(v)} end)
   end
 
   # Await with `:infinity` rather than a UI-side deadline: a continuous command
   # only returns when it stops or is cancelled, and the command's own DSL
   # `timeout` already bounds runaways. The user-facing escape hatch is the
   # Cancel button, which stops the command and resolves this await.
-  defp await_command(socket, pid) do
+  defp await_command(socket, cmd_name, pid) do
     liveview_pid = socket.root_pid
     component_id = socket.assigns.id
 
     Task.start(fn ->
-      result = BB.Command.await(pid, :infinity)
-      notify_command_complete(liveview_pid, component_id, result)
+      outcome = BB.Command.await(pid, :infinity)
+      notify_command_complete(liveview_pid, component_id, cmd_name, outcome)
     end)
   end
 
-  defp notify_command_complete(liveview_pid, component_id, {:ok, result}) do
-    send(liveview_pid, {:command_complete, component_id, {:ok, inspect(result)}})
-  end
+  defp notify_command_complete(liveview_pid, component_id, cmd_name, {:ok, result, _metadata}),
+    do: notify_command_complete(liveview_pid, component_id, cmd_name, {:ok, result})
 
-  defp notify_command_complete(liveview_pid, component_id, {:ok, result, _metadata}) do
-    send(liveview_pid, {:command_complete, component_id, {:ok, inspect(result)}})
-  end
-
-  defp notify_command_complete(liveview_pid, component_id, {:error, reason}) do
-    send(liveview_pid, {:command_complete, component_id, {:error, inspect(reason)}})
+  defp notify_command_complete(liveview_pid, component_id, cmd_name, {status, _} = outcome) do
+    send(liveview_pid, {:command_complete, component_id, {status, {cmd_name, inspect(outcome)}}})
   end
 
   defp parse_value("true"), do: true
@@ -413,8 +619,8 @@ defmodule BB.LiveView.Components.Command do
   defp format_command(cmd) do
     %{
       name: cmd.name,
-      handler: cmd.handler,
-      timeout: cmd.timeout,
+      category: cmd.category || :default,
+      cancel: cmd.cancel,
       allowed_states: cmd.allowed_states,
       arguments: Enum.map(cmd.arguments, &format_argument/1)
     }

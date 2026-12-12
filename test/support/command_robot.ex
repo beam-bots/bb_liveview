@@ -18,10 +18,24 @@ defmodule BB.LiveView.CommandRobot.RunForever do
   def result(%{result: result}), do: result
 end
 
+defmodule BB.LiveView.CommandRobot.Echo do
+  @moduledoc """
+  A command that completes at once, returning its goal.
+  """
+  use BB.Command
+
+  @impl BB.Command
+  def handle_command(goal, _context, state), do: {:stop, :normal, %{state | result: goal}}
+
+  @impl BB.Command
+  def result(%{result: goal}), do: {:ok, goal}
+end
+
 defmodule BB.LiveView.CommandRobot do
   @moduledoc """
-  A minimal robot exposing a single continuous command in a category, for
-  dashboard tests.
+  A minimal robot for dashboard tests: two continuous commands sharing a
+  one-at-a-time category, a command that takes an argument, and one that
+  needs the robot armed.
   """
   use BB
 
@@ -38,6 +52,25 @@ defmodule BB.LiveView.CommandRobot do
       handler(BB.LiveView.CommandRobot.RunForever)
       allowed_states([:disarmed])
       category(:motion)
+    end
+
+    command :wander do
+      handler(BB.LiveView.CommandRobot.RunForever)
+      allowed_states([:disarmed])
+      category(:motion)
+    end
+
+    command :echo do
+      handler(BB.LiveView.CommandRobot.Echo)
+      allowed_states([:disarmed])
+
+      argument :message, :string do
+        required(true)
+      end
+    end
+
+    command :home do
+      handler(BB.LiveView.CommandRobot.Echo)
     end
   end
 

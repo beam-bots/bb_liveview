@@ -8,7 +8,7 @@ SPDX-License-Identifier: Apache-2.0
 
 The dashboard finds a robot's cameras by itself and previews them over
 WebRTC. Mount `bb_dashboard` as usual, install two packages, and any camera
-the robot declares appears in the Cameras tab.
+the robot declares appears in the Camera tab.
 
 ## Requirements
 
@@ -129,8 +129,10 @@ event stream and parameters are always on screen; only the expensive half is
 exclusive, because a WebGL context and a set of live video streams are not
 things to run side by side for no reason.
 
-The Cameras tab shows **one camera at a time**, picked from a selector, with a
-**Compare all** button for a grid when you want to see them together. Anything
+The Camera tab shows **one camera at a time**, picked from the camera names in
+the panel's header, with a **Compare all** button for a grid when you want to
+see them together. A dashboard screen that declares `camera :head_camera`
+gets a panel showing that camera alone, with neither. Anything
 taken off screen — by switching tab, by choosing another camera, by leaving
 the grid — stops being watched. That doesn't necessarily stop the camera:
 another browser may be watching it.
@@ -198,7 +200,7 @@ mix assets.build
 BB_VERSION=local mix phx.server
 ```
 
-Then open <http://localhost:4000>, choose the Cameras tab and press **Start
+Then open <http://localhost:4000>, choose the Camera tab and press **Start
 capturing** on `head_camera`.
 
 The synthetic camera belongs in a robot like any other driver:

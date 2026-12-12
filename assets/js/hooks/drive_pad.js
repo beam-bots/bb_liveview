@@ -10,7 +10,7 @@ import { DIRECTIONS, Held, command, directionForCode } from "../drive/state.js";
  * While the widget is in control (`data-in-control`), held arrow/WASD keys
  * and presses on the on-screen pad push a `"drive"` event with the throttle
  * and turn, immediately on a change and then `data-rate` times a second, and
- * a `"drive_stop"` once nothing is held.
+ * a `"drive_stop"` once nothing is held. Esc lets go of control.
  *
  * The ticks are the dead man's switch: they stop when this page goes away,
  * so the robot's drive functions should only keep it moving briefly after
@@ -68,8 +68,9 @@ export const DrivePad = {
   },
 
   keyDown(event) {
-    if (!this.inControl() || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (isTyping(event.target)) return;
+    if (!this.inControl()) return;
+    if (event.code === "Escape") return this.releaseControl();
+    if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
 
     const direction = directionForCode(event.code);
     if (!direction) return;
@@ -138,6 +139,13 @@ export const DrivePad = {
     this.held.clear();
     this.syncPad();
     this.stopDriving();
+  },
+
+  // "release_control" rather than "toggle_control": a second Esc before the
+  // server answers must not take control back.
+  releaseControl() {
+    this.releaseAll();
+    this.pushEventTo(this.el, "release_control", {});
   },
 
   // The pad is `phx-update="ignore"`, so its state is set here.

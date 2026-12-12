@@ -125,7 +125,7 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
       joints:
         topology
         |> Enum.flat_map(&joints/1)
-        |> Enum.reject(&(&1.type == :fixed))
+        |> Enum.filter(&(&1.type in [:continuous, :prismatic, :revolute]))
         |> MapSet.new(& &1.name),
       sensors:
         dsl

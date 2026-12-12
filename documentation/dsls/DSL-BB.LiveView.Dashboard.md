@@ -363,7 +363,7 @@ joints joints \\ :all
 ```
 
 
-Position sliders for movable joints.
+Position sliders for movable joints: revolute, continuous and prismatic.
 
 
 
@@ -691,7 +691,7 @@ joints joints \\ :all
 ```
 
 
-Position sliders for movable joints.
+Position sliders for movable joints: revolute, continuous and prismatic.
 
 
 
@@ -999,7 +999,7 @@ joints joints \\ :all
 ```
 
 
-Position sliders for movable joints.
+Position sliders for movable joints: revolute, continuous and prismatic.
 
 
 

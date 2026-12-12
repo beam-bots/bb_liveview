@@ -97,7 +97,7 @@ defmodule BB.LiveView.Dashboard do
 
   @joints %Spark.Dsl.Entity{
     name: :joints,
-    describe: "Position sliders for movable joints.",
+    describe: "Position sliders for movable joints: revolute, continuous and prismatic.",
     examples: ["joints()", "joints [:shoulder, :elbow]"],
     target: Panel,
     args: [{:optional, :joints, :all}],

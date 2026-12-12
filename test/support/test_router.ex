@@ -41,6 +41,7 @@ defmodule BB.LiveView.TestRouter do
     bb_dashboard("/joint_robot", robot: BB.LiveView.JointRobot)
     bb_dashboard("/planar_robot", robot: BB.LiveView.PlanarRobot)
     bb_dashboard("/parameter_robot", robot: BB.LiveView.ParameterRobot)
+    bb_dashboard("/readings_robot", robot: BB.LiveView.ReadingsRobot)
 
     bb_dashboard("/drive_robot",
       robot: BB.LiveView.DriveRobot,

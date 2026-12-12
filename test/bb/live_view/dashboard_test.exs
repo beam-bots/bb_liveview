@@ -42,6 +42,7 @@ defmodule BB.LiveView.DashboardTest do
                  span: {2, 1},
                  options: [text: "hello"]
                },
+               %Panel{type: :custom, component: DashboardRobot.Missing},
                %Panel{type: :parameters, groups: [[:motion, :limits]]}
              ] = monitor.panels
     end
@@ -154,6 +155,52 @@ defmodule BB.LiveView.DashboardTest do
 
     test "refuses a screen named events" do
       assert_dsl_error("screen :events do\n main do\n joints()\n end\n end", "reserved")
+    end
+
+    test "refuses a panel module's options that don't suit its schema" do
+      assert_dsl_error(
+        "screen :s do\n main do\n panel {BB.LiveView.Panel.PowerState, sensor: :eye, colour: :red}\n end\n end",
+        "unknown options [:colour]"
+      )
+    end
+
+    test "refuses a panel module's sensor the robot doesn't have" do
+      assert_dsl_error(
+        "screen :s do\n main do\n panel {BB.LiveView.Panel.PowerState, sensor: :nope}\n end\n end",
+        "no sensor named `:nope`"
+      )
+    end
+
+    test "leaves a panel module it can't load to be checked when it's rendered" do
+      assert {_module, _binary} =
+               compile_robot(
+                 "screen :s do\n main do\n panel {Nowhere.Panel, colour: :red}\n end\n end"
+               )
+    end
+
+    test "still refuses a sensor the robot doesn't have for a panel module it can't load" do
+      assert_dsl_error(
+        "screen :s do\n main do\n panel {Nowhere.Panel, sensor: :nope}\n end\n end",
+        "no sensor named `:nope`"
+      )
+    end
+
+    test "refuses a refresh rate of zero" do
+      assert_dsl_error(
+        "screen :s do\n main do\n panel {BB.LiveView.Panel.PowerState, sensor: :eye, refresh_rate: ~u(0 hertz)}\n end\n end",
+        "a refresh rate must be above zero"
+      )
+    end
+
+    test "accepts a panel module's options, with a refresh rate in units" do
+      assert {_module, _binary} =
+               compile_robot("""
+               screen :s do
+                 main do
+                   panel {BB.LiveView.Panel.PowerState, sensor: :eye, refresh_rate: ~u(2 hertz)}
+                 end
+               end
+               """)
     end
   end
 

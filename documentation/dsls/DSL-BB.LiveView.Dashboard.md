@@ -30,6 +30,7 @@ Declares the screens of a robot's dashboard.
 
           camera :head_camera, span: {2, 2}
           event_stream filter: [:command]
+          panel {BB.LiveView.Panel.PowerState, sensor: :battery}
           panel MyAppWeb.WeatherPanel
         end
 
@@ -54,7 +55,8 @@ the same in an emergency.
 A robot without a `dashboard` section gets `default_screens/1`.
 
 Compiling the robot fails if a panel names a joint, command, sensor or
-parameter group the robot doesn't declare.
+parameter group the robot doesn't declare. To write a panel of your own,
+see `BB.LiveView.Panel`.
 
 
 ## dashboard
@@ -257,8 +259,12 @@ panel component
 ```
 
 
-Any `Phoenix.LiveComponent` of your own. It is given `robot_module` and
-the `options` as assigns.
+A panel module: one of `bb_liveview`'s own, such as
+`BB.LiveView.Panel.PowerState`, or one you write with `use
+BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
+and `robot_module`. They're checked against the module's
+`options_schema/0`, if it has one, and an option called `sensor` must
+name one of the robot's sensors.
 
 
 
@@ -269,7 +275,7 @@ panel MyAppWeb.WeatherPanel
 ```
 
 ```
-panel MyAppWeb.Gauge, options: [signal: :battery]
+panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 ```
 
 
@@ -278,12 +284,11 @@ panel MyAppWeb.Gauge, options: [signal: :battery]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`component`](#dashboard-screen-main-panel-component){: #dashboard-screen-main-panel-component .spark-required} | `atom` |  | The LiveComponent to render. |
+| [`component`](#dashboard-screen-main-panel-component){: #dashboard-screen-main-panel-component .spark-required} | `atom \| {atom, keyword}` |  | The panel module, or `{module, options}`. |
 ### Options
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`options`](#dashboard-screen-main-panel-options){: #dashboard-screen-main-panel-options } | `keyword` | `[]` | Extra assigns for the component. |
 | [`span`](#dashboard-screen-main-panel-span){: #dashboard-screen-main-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
 | [`title`](#dashboard-screen-main-panel-title){: #dashboard-screen-main-panel-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
 
@@ -585,8 +590,12 @@ panel component
 ```
 
 
-Any `Phoenix.LiveComponent` of your own. It is given `robot_module` and
-the `options` as assigns.
+A panel module: one of `bb_liveview`'s own, such as
+`BB.LiveView.Panel.PowerState`, or one you write with `use
+BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
+and `robot_module`. They're checked against the module's
+`options_schema/0`, if it has one, and an option called `sensor` must
+name one of the robot's sensors.
 
 
 
@@ -597,7 +606,7 @@ panel MyAppWeb.WeatherPanel
 ```
 
 ```
-panel MyAppWeb.Gauge, options: [signal: :battery]
+panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 ```
 
 
@@ -606,12 +615,11 @@ panel MyAppWeb.Gauge, options: [signal: :battery]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`component`](#dashboard-screen-side-panel-component){: #dashboard-screen-side-panel-component .spark-required} | `atom` |  | The LiveComponent to render. |
+| [`component`](#dashboard-screen-side-panel-component){: #dashboard-screen-side-panel-component .spark-required} | `atom \| {atom, keyword}` |  | The panel module, or `{module, options}`. |
 ### Options
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`options`](#dashboard-screen-side-panel-options){: #dashboard-screen-side-panel-options } | `keyword` | `[]` | Extra assigns for the component. |
 | [`span`](#dashboard-screen-side-panel-span){: #dashboard-screen-side-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
 | [`title`](#dashboard-screen-side-panel-title){: #dashboard-screen-side-panel-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
 
@@ -893,8 +901,12 @@ panel component
 ```
 
 
-Any `Phoenix.LiveComponent` of your own. It is given `robot_module` and
-the `options` as assigns.
+A panel module: one of `bb_liveview`'s own, such as
+`BB.LiveView.Panel.PowerState`, or one you write with `use
+BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
+and `robot_module`. They're checked against the module's
+`options_schema/0`, if it has one, and an option called `sensor` must
+name one of the robot's sensors.
 
 
 
@@ -905,7 +917,7 @@ panel MyAppWeb.WeatherPanel
 ```
 
 ```
-panel MyAppWeb.Gauge, options: [signal: :battery]
+panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 ```
 
 
@@ -914,12 +926,11 @@ panel MyAppWeb.Gauge, options: [signal: :battery]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`component`](#dashboard-screen-panel-component){: #dashboard-screen-panel-component .spark-required} | `atom` |  | The LiveComponent to render. |
+| [`component`](#dashboard-screen-panel-component){: #dashboard-screen-panel-component .spark-required} | `atom \| {atom, keyword}` |  | The panel module, or `{module, options}`. |
 ### Options
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`options`](#dashboard-screen-panel-options){: #dashboard-screen-panel-options } | `keyword` | `[]` | Extra assigns for the component. |
 | [`span`](#dashboard-screen-panel-span){: #dashboard-screen-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
 | [`title`](#dashboard-screen-panel-title){: #dashboard-screen-panel-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
 

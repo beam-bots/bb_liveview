@@ -7,7 +7,9 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   Checks a robot's `dashboard` section against the rest of the robot.
 
   A screen's panels must suit its layout, and every joint, command, sensor and
-  parameter group a panel names must exist.
+  parameter group a panel names must exist. A panel module's options must
+  suit its `options_schema/0`, if it has one and can be loaded while the
+  robot compiles.
 
   This is a transformer rather than a verifier because Spark reports verifier
   errors as warnings and compiles the module anyway. It runs after
@@ -99,7 +101,36 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
     end)
   end
 
+  # A panel module from an application compiled after the robot, or defined
+  # later in the same file, can't be loaded yet. Its options are checked
+  # when the dashboard renders it instead.
+  defp panel_errors(screen, %Panel{type: :custom, component: component} = panel, robot) do
+    case Code.ensure_compiled(component) do
+      {:module, _module} -> option_errors(screen, panel, robot)
+      {:error, _reason} -> sensor_errors(screen, panel, robot)
+    end
+  end
+
   defp panel_errors(_screen, _panel, _robot), do: []
+
+  defp option_errors(screen, %Panel{component: component, options: options} = panel, robot) do
+    schema_errors =
+      with true <- function_exported?(component, :options_schema, 0),
+           {:error, error} <- Spark.Options.validate(options, component.options_schema()) do
+        [{screen, panel, "#{inspect(component)}: #{Exception.message(error)}"}]
+      else
+        _valid -> []
+      end
+
+    schema_errors ++ sensor_errors(screen, panel, robot)
+  end
+
+  defp sensor_errors(screen, %Panel{options: options} = panel, robot) do
+    case Keyword.fetch(options, :sensor) do
+      {:ok, sensor} -> missing(screen, panel, [sensor], robot.sensors, "sensor")
+      :error -> []
+    end
+  end
 
   defp missing(_screen, _panel, :all, _known, _kind), do: []
 

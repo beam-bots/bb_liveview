@@ -12,5 +12,6 @@
 @import "./components/event_stream.css";
 @import "./components/joints.css";
 @import "./components/parameters.css";
+@import "./components/readings.css";
 @import "./components/safety.css";
 @import "./components/visualisation.css";

@@ -50,4 +50,11 @@ defmodule BB.LiveView.Dashboard.Panel do
           title: String.t() | nil,
           type: type()
         }
+
+  @doc false
+  @spec split_component(t()) :: {:ok, t()}
+  def split_component(%__MODULE__{component: {component, options}} = panel),
+    do: {:ok, %{panel | component: component, options: options}}
+
+  def split_component(%__MODULE__{} = panel), do: {:ok, panel}
 end

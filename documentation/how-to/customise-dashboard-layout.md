@@ -96,43 +96,105 @@ screens.
 | `parameters` | groups, default all — an atom for a top-level group or bridge, a list for a nested group | The parameter editor |
 | `drive()` | — | Hold-to-drive; needs the `:drive` option on `bb_dashboard` |
 | `event_stream` | `filter:` path prefixes | Live PubSub messages |
-| `panel` | a LiveComponent module | Your own panel, see below |
+| `panel` | a panel module, or `{module, options}` | A sensor's readings, or your own panel; see below |
 
 Every panel takes `title:` and `span:`.
 
 Compiling the robot fails if a panel names a joint, command, sensor or
 parameter group the robot doesn't have, with the screen it is on.
 
-## Step 4: Add your own panel
+## Step 4: Show a sensor's readings
 
-`panel` puts any LiveComponent on a screen. The dashboard draws the panel's
-frame and heading, and renders your component inside it with `id`,
-`robot_module` and whatever you put in `options:`.
+`panel` takes a panel module and its options. `bb_liveview` has one for
+each of `bb`'s standard sensor messages; give it the sensor to watch.
 
 ```elixir
 screen :monitor do
   layout :grid
 
-  panel MyAppWeb.BatteryPanel, title: "Battery", options: [warn_below: 11.1]
+  panel {BB.LiveView.Panel.BatteryState, sensor: :battery}, title: "Battery", span: {2, 1}
+  panel {BB.LiveView.Panel.PowerState, sensor: :motor_bus}, title: "Motors"
+  panel {BB.LiveView.Panel.Imu, sensor: :imu}, title: "IMU"
+  panel {BB.LiveView.Panel.Range, sensor: :front_sonar, refresh_rate: ~u(10 hertz)}
 end
 ```
 
-```elixir
-defmodule MyAppWeb.BatteryPanel do
-  use Phoenix.LiveComponent
+| Module | Message | Shows |
+|---|---|---|
+| `BB.LiveView.Panel.BatteryState` | `BB.Message.Sensor.BatteryState` | Charge, voltage with a sparkline, current, status and health |
+| `BB.LiveView.Panel.PowerState` | `BB.Message.Sensor.PowerState` | Voltage and current with sparklines, and power |
+| `BB.LiveView.Panel.Imu` | `BB.Message.Sensor.Imu` | Roll, pitch and yaw, angular velocity and acceleration |
+| `BB.LiveView.Panel.Range` | `BB.Message.Sensor.Range` | Distance with a sparkline, or that nothing is in range |
 
+Each takes `sensor`, `refresh_rate` (how often it shows a new reading,
+default 5 hertz) and, where it has sparklines, `window` (how many seconds
+they show, default 60). Sparklines keep their history in the browser, so
+they start empty when the page loads.
+
+Compiling the robot fails if `sensor` names a sensor the robot doesn't have,
+or if a panel is given an option it doesn't take.
+
+## Step 5: Write your own panel
+
+A panel is a LiveComponent that does `use BB.LiveView.Panel`. It's given
+`id`, `title`, `robot_module` and its options as assigns, and draws itself
+in the `panel/1` frame that the built-in panels use. Name a `sensor` (or a
+`path`) and `@message` holds the newest message published there.
+
+```elixir
+defmodule MyAppWeb.CellPanel do
+  use BB.LiveView.Panel
+
+  @impl BB.LiveView.Panel
+  def options_schema do
+    BB.LiveView.Panel.sensor_options() ++
+      [warn_below: [type: :float, required: true, doc: "The voltage to warn below."]]
+  end
+
+  @impl Phoenix.LiveComponent
   def render(assigns) do
     ~H"""
-    <p>Warn below {@warn_below} V</p>
+    <div>
+      <.panel title={@title} message={@message}>
+        <:cell :let={power} label="Voltage">
+          <.value value={Localize.Unit.new!(power.voltage, "volt")} fractional_digits={2} />
+          <.sparkline id={"#{@id}-voltage"} value={power.voltage} sample={@message.monotonic_time} />
+        </:cell>
+        <:cell :let={power} label="Status">
+          <.badge :if={power.voltage < @warn_below} variant="danger">Low</.badge>
+          <.badge :if={power.voltage >= @warn_below} variant="success">OK</.badge>
+        </:cell>
+      </.panel>
+    </div>
     """
   end
 end
 ```
 
+```elixir
+panel {MyAppWeb.CellPanel, sensor: :motor_bus, warn_below: 11.1}, title: "Cells"
+```
+
+The `<div>` is there because a LiveComponent's root has to be a plain HTML
+tag. Until the first message arrives the frame says it is waiting, so the
+cells never see `nil`.
+
+A panel that defines its own `update/2` must hand everything it doesn't
+handle itself to `BB.LiveView.Panel.update/3`, including the
+`%{event: {:messages, messages}}` updates that carry its messages:
+
+```elixir
+@impl Phoenix.LiveComponent
+def update(%{event: :reset_peak}, socket), do: {:ok, assign(socket, :peak, nil)}
+def update(assigns, socket), do: BB.LiveView.Panel.update(__MODULE__, assigns, socket)
+```
+
+`BB.LiveView.Panel` has the rest: watching other topics with `topics/1`,
+and the building blocks `use BB.LiveView.Panel` imports.
+
 The dashboard only renders the screen on view — and on a split screen only
 the main panel whose tab is selected — so a panel is mounted afresh each time
-it comes into view. Read the state you need in `update/2` rather than
-expecting the component to have been listening all along.
+it comes into view, with no history of what it missed.
 
 ## Linking to a screen
 

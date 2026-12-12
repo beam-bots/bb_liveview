@@ -14,6 +14,12 @@ defmodule BB.LiveView.DashboardLive do
 
   Only the chosen screen's panels are rendered. This process subscribes to
   the robot and forwards each message to the panels that are on screen.
+
+  Panels that watch topics (see `BB.LiveView.Panel.watch/3`) are handed the
+  newest message on each, batched to their refresh rate. Which topics each
+  watches, and what is waiting for it, is kept in the socket's private
+  state rather than its assigns, so a message nobody is shown doesn't cause
+  a render.
   """
 
   use Phoenix.LiveView, layout: {BB.LiveView.Layouts, :app}
@@ -83,10 +89,9 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:joint_positions, %{})
       |> assign(:latest_joint_message, nil)
       |> assign(:joint_state_flush_scheduled, false)
-      |> assign(:camera_topics_by_panel, %{})
-      |> assign(:watched_camera_topics, [])
       |> assign_new(:drive, fn -> nil end)
       |> assign_new(:ice_servers, fn -> [] end)
+      |> put_watches(%{})
 
     if connected?(socket) do
       subscribe_to_robot(robot_module)
@@ -135,8 +140,8 @@ defmodule BB.LiveView.DashboardLive do
     |> send_panels(Drive, {:armed_changed, armed})
     |> send_panels(Command, {:state_changed, robot_state(socket.assigns.robot_module)})
     |> send_panels(EventStream, {:new_message, [:state_machine], message})
-
-    {:noreply, socket}
+    |> deliver([:state_machine], message)
+    |> noreply()
   end
 
   def handle_info(
@@ -147,8 +152,8 @@ defmodule BB.LiveView.DashboardLive do
     socket
     |> send_panels(Cameras, :cameras_changed)
     |> send_panels(EventStream, {:new_message, path, message})
-
-    {:noreply, socket}
+    |> deliver(path, message)
+    |> noreply()
   end
 
   def handle_info(
@@ -167,6 +172,7 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:joint_positions, Map.merge(socket.assigns.joint_positions, positions))
       |> assign(:latest_joint_message, {path, message})
       |> schedule_joint_state_flush()
+      |> deliver(path, message)
 
     {:noreply, socket}
   end
@@ -197,8 +203,8 @@ defmodule BB.LiveView.DashboardLive do
     socket
     |> send_panels(Parameters, {:parameter_changed, path, changed.new_value})
     |> send_panels(EventStream, {:new_message, [:param | path], message})
-
-    {:noreply, socket}
+    |> deliver([:param | path], message)
+    |> noreply()
   end
 
   def handle_info({:bb, [:command | _] = path, %BB.Message{} = message}, socket) do
@@ -207,35 +213,43 @@ defmodule BB.LiveView.DashboardLive do
     socket
     |> send_panels(Command, :commands_changed)
     |> send_panels(EventStream, {:new_message, path, message})
-
-    {:noreply, socket}
+    |> deliver(path, message)
+    |> noreply()
   end
 
-  # Estimators nested under a camera publish beneath its topic, which the
-  # `[:sensor]` subscription already covers - subscribing to each camera's
-  # topic as well would deliver every such message twice. This runs for every
-  # sensor message, so only those beneath a camera being watched reach the
-  # Cameras panels, which decide what is drawable.
   def handle_info({:bb, path, %BB.Message{} = message}, socket) do
-    if Enum.any?(socket.assigns.watched_camera_topics, &beneath?(path, &1)) do
-      send_panels(socket, Cameras, {:sensor_message, path, message})
-    end
-
-    send_panels(socket, EventStream, {:new_message, path, message})
-
-    {:noreply, socket}
+    socket
+    |> send_panels(EventStream, {:new_message, path, message})
+    |> deliver(path, message)
+    |> noreply()
   end
 
-  # Each Cameras panel reports its own topics. They are combined here rather
-  # than on every sensor message, which is the hot path.
-  def handle_info({:watched_camera_topics, panel_id, topics}, socket) do
-    by_panel = Map.put(socket.assigns.camera_topics_by_panel, panel_id, topics)
+  # A panel says what it watches each time it is updated. Panels are only
+  # ever rendered from `@panels`, so the id is one `assign_panels/1` can
+  # forget when the panel goes.
+  def handle_info({BB.LiveView.Panel, :watch, id, target, {topics, interval}}, socket) do
+    case watches(socket) do
+      %{^id => %{target: ^target, topics: ^topics, interval: ^interval}} ->
+        {:noreply, socket}
 
-    {:noreply,
-     assign(socket,
-       camera_topics_by_panel: by_panel,
-       watched_camera_topics: by_panel |> Map.values() |> Enum.concat() |> Enum.uniq()
-     )}
+      watches ->
+        watch = %{target: target, topics: topics, interval: interval, pending: [], flush: nil}
+        {:noreply, put_watches(socket, Map.put(watches, id, watch))}
+    end
+  end
+
+  # Each scheduled flush carries its own reference, so one left over from a
+  # watch that has since been replaced or forgotten does nothing.
+  def handle_info({BB.LiveView.Panel, :flush, id, flush}, socket) do
+    case watches(socket) do
+      %{^id => %{flush: ^flush} = watch} ->
+        send_update(watch.target, event: {:messages, Enum.reverse(watch.pending)})
+        watch = %{watch | pending: [], flush: nil}
+        {:noreply, put_watches(socket, Map.put(watches(socket), id, watch))}
+
+      _watches ->
+        {:noreply, socket}
+    end
   end
 
   # Direct notification from JointControl for immediate visualisation update
@@ -330,7 +344,7 @@ defmodule BB.LiveView.DashboardLive do
         style={@screen.layout == :grid && "--bb-columns: #{@screen.columns}"}
       >
         <%= if @screen.layout == :grid do %>
-          <.panel
+          <.screen_panel
             :for={instance <- @panels}
             instance={instance}
             assigns={assigns}
@@ -369,7 +383,7 @@ defmodule BB.LiveView.DashboardLive do
               aria-labelledby={if length(main_panels(@panels)) > 1, do: "bb-view-tab-#{instance.id}"}
               hidden={not instance.rendered?}
             >
-              <.panel
+              <.screen_panel
                 :if={instance.rendered? or instance.module == Cameras}
                 instance={instance}
                 assigns={assigns}
@@ -378,7 +392,7 @@ defmodule BB.LiveView.DashboardLive do
           </section>
 
           <aside :if={side_panels(@panels) != []} class="bb-region-side">
-            <.panel :for={instance <- side_panels(@panels)} instance={instance} assigns={assigns} />
+            <.screen_panel :for={instance <- side_panels(@panels)} instance={instance} assigns={assigns} />
           </aside>
         <% end %>
       </main>
@@ -390,25 +404,17 @@ defmodule BB.LiveView.DashboardLive do
   attr(:assigns, :map, required: true)
   attr(:style, :string, default: nil)
 
-  defp panel(%{instance: %{panel: %Panel{type: :custom}}} = assigns) do
+  defp screen_panel(%{instance: %{problem: problem}} = assigns) when is_binary(problem) do
     ~H"""
-    <section class="bb-panel bb-panel-custom" style={@style} data-role="panel" data-panel={@instance.id}>
-      <div class="bb-panel-header">
-        <h2 class="bb-panel-title">{@instance.title}</h2>
-      </div>
-      <div class="bb-panel-body">
-        <.live_component
-          module={@instance.panel.component}
-          id={@instance.id}
-          robot_module={@assigns.robot_module}
-          {@instance.panel.options}
-        />
-      </div>
+    <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
+      <.panel title={@instance.title}>
+        <.error_message message={@instance.problem} />
+      </.panel>
     </section>
     """
   end
 
-  defp panel(%{instance: %{panel: %Panel{type: :drive}}, assigns: %{drive: nil}} = assigns) do
+  defp screen_panel(%{instance: %{panel: %Panel{type: :drive}}, assigns: %{drive: nil}} = assigns) do
     ~H"""
     <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
       <div class="bb-panel-header">
@@ -423,7 +429,7 @@ defmodule BB.LiveView.DashboardLive do
     """
   end
 
-  defp panel(assigns) do
+  defp screen_panel(assigns) do
     ~H"""
     <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
       <.live_component
@@ -444,6 +450,8 @@ defmodule BB.LiveView.DashboardLive do
 
   defp panel_assigns(%Panel{type: :commands, commands: commands}, _assigns),
     do: [only: commands]
+
+  defp panel_assigns(%Panel{type: :custom, options: options}, _assigns), do: options
 
   defp panel_assigns(%Panel{type: :drive}, assigns), do: [drive: assigns.drive]
 
@@ -487,6 +495,7 @@ defmodule BB.LiveView.DashboardLive do
   defp show_screen(socket, screen) do
     socket
     |> assign(:screen, screen)
+    |> put_watches(%{})
     |> assign_panels()
   end
 
@@ -520,7 +529,12 @@ defmodule BB.LiveView.DashboardLive do
         %{instance | rendered?: instance.region != :main or instance.id == selected}
       end)
 
-    assign(socket, panels: instances, viewport: Map.put(viewport, screen.name, selected))
+    on_screen =
+      for instance <- instances, instance.rendered? or instance.module == Cameras, do: instance.id
+
+    socket
+    |> assign(panels: instances, viewport: Map.put(viewport, screen.name, selected))
+    |> put_watches(Map.take(watches(socket), on_screen))
   end
 
   defp instances(%Screen{name: screen_name} = screen) do
@@ -535,10 +549,13 @@ defmodule BB.LiveView.DashboardLive do
         count = Map.get(counts, panel.type, 0) + 1
         suffix = if count == 1, do: "", else: "-#{count}"
 
+        {panel, problem} = check_options(panel)
+
         instance = %{
           id: "#{screen_name}-#{panel.type}#{suffix}",
           module: Map.get(@modules, panel.type, panel.component),
           panel: panel,
+          problem: problem,
           region: region,
           rendered?: true,
           title: panel.title || default_title(panel)
@@ -551,6 +568,28 @@ defmodule BB.LiveView.DashboardLive do
   end
 
   defp region(region, name), do: region |> Screen.region_panels() |> Enum.map(&{name, &1})
+
+  # Compiling the robot checks a panel module's options when it can, but the
+  # module may not have been available then, or may have changed since. A
+  # panel that can't be shown says why, rather than taking the dashboard
+  # down with it.
+  defp check_options(%Panel{type: :custom, component: component, options: options} = panel) do
+    cond do
+      not Code.ensure_loaded?(component) ->
+        {panel, "#{inspect(component)} isn't available."}
+
+      not function_exported?(component, :options_schema, 0) ->
+        {panel, nil}
+
+      true ->
+        case Spark.Options.validate(options, component.options_schema()) do
+          {:ok, options} -> {%{panel | options: options}, nil}
+          {:error, error} -> {panel, "#{inspect(component)}: #{Exception.message(error)}"}
+        end
+    end
+  end
+
+  defp check_options(panel), do: {panel, nil}
 
   defp default_title(%Panel{type: :camera, camera: camera})
        when is_atom(camera) and not is_nil(camera),
@@ -576,11 +615,45 @@ defmodule BB.LiveView.DashboardLive do
     socket
   end
 
-  # Strictly beneath: a camera's own topic carries its lifecycle, not
-  # annotations.
-  defp beneath?([segment | path], [segment | topic]), do: beneath?(path, topic)
-  defp beneath?([_segment | _path], []), do: true
-  defp beneath?(_path, _topic), do: false
+  # Hands `message` to every panel watching a topic it was published under:
+  # at once for a panel with no refresh rate, otherwise with the next batch,
+  # which keeps only the newest message on each path.
+  defp deliver(socket, path, message) do
+    watches = watches(socket)
+
+    case for({id, watch} <- watches, watching?(watch, path), do: id) do
+      [] ->
+        socket
+
+      ids ->
+        updated = Map.new(ids, &{&1, receive_message(&1, Map.fetch!(watches, &1), path, message)})
+        put_watches(socket, Map.merge(watches, updated))
+    end
+  end
+
+  defp watching?(watch, path), do: Enum.any?(watch.topics, &List.starts_with?(path, &1))
+
+  defp receive_message(_id, %{interval: nil} = watch, path, message) do
+    send_update(watch.target, event: {:messages, [{path, message}]})
+    watch
+  end
+
+  defp receive_message(id, watch, path, message) do
+    pending = [{path, message} | List.keydelete(watch.pending, path, 0)]
+
+    if watch.flush do
+      %{watch | pending: pending}
+    else
+      flush = make_ref()
+      Process.send_after(self(), {BB.LiveView.Panel, :flush, id, flush}, watch.interval)
+      %{watch | pending: pending, flush: flush}
+    end
+  end
+
+  defp watches(socket), do: socket.private.bb_watches
+  defp put_watches(socket, watches), do: put_private(socket, :bb_watches, watches)
+
+  defp noreply(socket), do: {:noreply, socket}
 
   defp armed?(robot) do
     valid_robot?(robot) and BB.Safety.armed?(robot)

@@ -4,52 +4,85 @@
 
 defmodule BB.LiveView.Components.EventStream do
   @moduledoc """
-  LiveComponent for displaying a live stream of BB messages.
+  LiveComponent for watching the messages a robot publishes.
 
-  Shows real-time messages from the robot's PubSub with:
-  - Timestamps and path information
-  - Message type and summary
-  - Pause/Resume functionality
-  - Clear messages
-  - Click to expand message details
+  Two views of the same messages:
+
+  - **Topics** - one row per topic (a sensor's path to two segments, anything
+    else by its first segment) with its message type, rate over the last 30
+    seconds, the age of its newest message and a summary of it.
+  - **Stream** - every message, newest first. Consecutive messages on the
+    same path within the same second can be grouped into one row.
+
+  Facets on the left narrow both views by source, message type and topic; a
+  search box matches path, type and content. Pausing freezes the view while
+  messages keep arriving, and resuming shows them.
+
+  The `filter` assign limits the panel to messages whose path starts with one
+  of the given atoms; `nil` shows everything.
+
+  Messages are kept for a minute, up to a thousand of them.
   """
   use Phoenix.LiveComponent
 
-  alias Phoenix.LiveView.JS
-
-  @max_messages 100
   @default_flush_interval_ms 500
   @default_debounce_window_ms 1000
+  @default_refresh_interval_ms 1000
+  @retention_ms 60_000
+  @max_messages 1000
+  @max_rows 150
+  @max_topics 200
+  @rate_window_s 30
+  @active_ms 2000
   @max_string_bytes 200
+
+  @facets [source: "Source", type: "Message type", topic: "Topic"]
+  @facet_names %{"source" => :source, "type" => :type, "topic" => :topic}
+  @facet_modes %{"hide" => :hide, "only" => :only}
+  @no_facet_filters %{source: %{}, type: %{}, topic: %{}}
+  @views %{"stream" => :stream, "topics" => :topics}
 
   @impl Phoenix.LiveComponent
   def mount(socket) do
     {:ok,
-     socket
-     |> stream(:messages, [])
-     |> assign(
+     assign(socket,
+       title: "Events",
+       filter: nil,
+       clock: {System, :monotonic_time, [:millisecond]},
+       flush_interval_ms: @default_flush_interval_ms,
+       debounce_window_ms: @default_debounce_window_ms,
+       refresh_interval_ms: @default_refresh_interval_ms,
        paused: false,
-       message_count: 0,
+       frozen: nil,
+       new_count: 0,
        pending: [],
+       messages: [],
+       topics: %{},
        last_seen: %{},
        trailing: %{},
        flush_scheduled: false,
-       flush_interval_ms: @default_flush_interval_ms,
-       debounce_window_ms: @default_debounce_window_ms
+       refresh_scheduled: false,
+       view: :topics,
+       group: true,
+       query: "",
+       facet_filters: @no_facet_filters,
+       expanded: nil
      )}
   end
 
   @impl Phoenix.LiveComponent
   def update(%{event: {:new_message, path, message}}, socket) do
-    cond do
-      socket.assigns.paused ->
-        {:ok, socket}
+    if wanted?(path, socket.assigns.filter) do
+      now = now(socket)
 
-      debounced?(path, message, socket.assigns.last_seen, socket.assigns.debounce_window_ms) ->
-        {:ok, hold_trailing(socket, path, message)}
+      socket =
+        socket
+        |> record_topic(path, message, now)
+        |> receive_message(path, message, now)
 
-      true ->
-        {:ok, accept_message(socket, path, message)}
+      {:ok, socket}
+    else
+      {:ok, socket}
     end
   end
 
@@ -61,94 +94,289 @@ defmodule BB.LiveView.Components.EventStream do
         {:ok, socket}
 
       {{path, message}, trailing} ->
-        socket = assign(socket, :trailing, trailing)
-
-        if socket.assigns.paused do
-          {:ok, socket}
-        else
-          {:ok, accept_message(socket, path, message)}
-        end
+        {:ok,
+         socket
+         |> assign(:trailing, trailing)
+         |> accept_message(path, message, now(socket))}
     end
   end
 
   def update(%{event: :flush}, socket) do
-    pending = socket.assigns.pending
+    now = now(socket)
 
     socket =
-      pending
-      |> Enum.reverse()
-      |> Enum.reduce(socket, fn msg, acc ->
-        stream_insert(acc, :messages, msg, at: 0, limit: @max_messages)
-      end)
+      socket
       |> assign(
-        :message_count,
-        min(socket.assigns.message_count + length(pending), @max_messages)
+        messages: socket.assigns.pending ++ socket.assigns.messages,
+        pending: [],
+        flush_scheduled: false
       )
-      |> assign(:pending, [])
-      |> assign(:flush_scheduled, false)
+      |> prune(now)
+      |> schedule_refresh()
+      |> derive_unless_paused()
+
+    {:ok, socket}
+  end
+
+  def update(%{event: :refresh}, socket) do
+    socket =
+      socket
+      |> assign(:refresh_scheduled, false)
+      |> prune(now(socket))
+      |> schedule_refresh()
+      |> derive_unless_paused()
 
     {:ok, socket}
   end
 
   def update(assigns, socket) do
-    {:ok, assign(socket, assigns)}
+    {:ok, socket |> assign(assigns) |> derive()}
   end
 
   @impl Phoenix.LiveComponent
   def render(assigns) do
     ~H"""
-    <div class="bb-event-stream">
-      <div class="bb-event-toolbar">
-        <div class="bb-event-controls">
+    <div class="bb-event-stream" data-role="event-stream">
+      <div class="bb-panel-header">
+        <h2 class="bb-panel-title">{@title}</h2>
+        <span class="bb-panel-subtitle" data-role="event-count">{count_text(@shown_count)}</span>
+        <div class="bb-panel-actions">
           <button
             type="button"
-            class={"bb-button #{if @paused, do: "bb-button-success", else: "bb-button-warning"}"}
-            phx-click="toggle_pause"
-            phx-target={@myself}
-          >
-            {if @paused, do: "Resume", else: "Pause"}
-          </button>
-          <button
-            type="button"
-            class="bb-button bb-button-outline"
+            class="bb-button bb-button-small"
+            data-role="clear-messages"
             phx-click="clear"
             phx-target={@myself}
           >
             Clear
           </button>
-          <span class="bb-event-count">{@message_count} messages</span>
         </div>
       </div>
 
-      <div class="bb-event-list">
-        <div :if={@message_count == 0} class="bb-empty-state">
-          <p class="bb-empty-state-message">
-            {if @paused, do: "Paused - no new messages", else: "Waiting for messages..."}
-          </p>
-        </div>
+      <div class="bb-panel-body bb-event-body">
+        <div class="bb-event-layout">
+          <aside class="bb-event-facets" data-role="event-facets" aria-label="Filters">
+            <div class="bb-event-facets-header">
+              <h3 class="bb-event-facets-title">Filters</h3>
+              <button
+                :if={@filtered?}
+                type="button"
+                class="bb-button bb-button-small"
+                data-role="clear-filters"
+                phx-click="clear_filters"
+                phx-target={@myself}
+              >
+                Clear filters
+              </button>
+            </div>
+            <p class="bb-event-facets-hint">Click a value to show only it. − hides it.</p>
 
-        <div id={"#{@id}-messages"} phx-update="stream">
-          <div
-            :for={{dom_id, msg} <- @streams.messages}
-            id={dom_id}
-            class="bb-event-message"
-            phx-click={JS.toggle(to: "##{dom_id} .bb-event-payload")}
-          >
-            <div class="bb-event-header">
-              <span class="bb-event-timestamp">{msg.timestamp}</span>
-              <span class="bb-event-path">{msg.path}</span>
-              <span class="bb-event-type">{msg.short_type}</span>
-              <span :if={msg.summary} class="bb-event-summary">{msg.summary}</span>
+            <section
+              :for={facet <- @facets}
+              class="bb-event-facet"
+              data-role="event-facet"
+              data-facet={facet.facet}
+            >
+              <h4 class="bb-event-facet-label">{facet.label}</h4>
+              <div
+                :for={value <- facet.values}
+                class="bb-event-facet-value"
+                data-role="facet-value"
+                data-value={value.value}
+                data-state={value.state}
+              >
+                <button
+                  type="button"
+                  class="bb-event-facet-only"
+                  aria-pressed={to_string(value.state == :only)}
+                  phx-click="facet"
+                  phx-value-facet={facet.facet}
+                  phx-value-value={value.value}
+                  phx-value-mode="only"
+                  phx-target={@myself}
+                >
+                  <.swatch facet={facet.facet} value={value.value} />
+                  <span class="bb-event-facet-name">{value.value}</span>
+                </button>
+                <span class="bb-event-facet-count">{value.count}</span>
+                <button
+                  type="button"
+                  class="bb-event-facet-hide"
+                  title={if value.state == :hide, do: "Show again", else: "Hide"}
+                  aria-label={"#{if value.state == :hide, do: "Show", else: "Hide"} #{value.value}"}
+                  aria-pressed={to_string(value.state == :hide)}
+                  phx-click="facet"
+                  phx-value-facet={facet.facet}
+                  phx-value-value={value.value}
+                  phx-value-mode="hide"
+                  phx-target={@myself}
+                >
+                  {if value.state == :hide, do: "+", else: "−"}
+                </button>
+              </div>
+            </section>
+          </aside>
+
+          <div class="bb-event-main">
+            <div class="bb-event-toolbar">
+              <div class="bb-segmented" role="group" aria-label="View">
+                <button
+                  :for={{view, label} <- [topics: "Topics", stream: "Stream"]}
+                  type="button"
+                  class="bb-segment"
+                  data-role="event-view"
+                  aria-pressed={to_string(@view == view)}
+                  phx-click="select_view"
+                  phx-value-view={view}
+                  phx-target={@myself}
+                >
+                  {label}
+                </button>
+              </div>
+
+              <form
+                id={"#{@id}-search"}
+                class="bb-event-search" phx-change="search" phx-submit="search" phx-target={@myself}>
+                <input
+                  type="search"
+                  name="query"
+                  value={@query}
+                  class="bb-input"
+                  placeholder="Search path, type or content"
+                  aria-label="Search messages"
+                  autocomplete="off"
+                  phx-debounce="200"
+                />
+              </form>
+
+              <button
+                :if={@view == :stream}
+                type="button"
+                class={["bb-button", @group && "bb-button-primary"]}
+                data-role="toggle-group"
+                title="Collapse repeats of the same path within each second"
+                aria-pressed={to_string(@group)}
+                phx-click="toggle_group"
+                phx-target={@myself}
+              >
+                Group
+              </button>
+
+              <button
+                type="button"
+                class={["bb-button", @paused && "bb-button-primary"]}
+                data-role="toggle-pause"
+                phx-click="toggle_pause"
+                phx-target={@myself}
+              >
+                {if @paused, do: "Resume", else: "Pause"}
+                <span :if={@paused and @new_count > 0} class="bb-event-new" data-role="new-count">
+                  {new_count_text(@new_count)}
+                </span>
+              </button>
             </div>
 
-            <div class="bb-event-payload" style="display: none;">
-              <div class="bb-event-full-type">{msg.type}</div>
-              <div class="bb-event-fields">
-                <div :for={field <- msg.fields} class="bb-event-field">
-                  <span class="bb-event-field-name">{field.name}:</span>
-                  <span class="bb-event-field-value">{field.value}</span>
+            <div :if={@view == :topics} class="bb-event-table bb-event-topics" data-role="event-topics">
+              <div class="bb-event-columns">
+                <span>Topic</span>
+                <span class="bb-event-col-type">Type</span>
+                <span class="bb-event-col-rate">Rate · 30 s</span>
+                <span class="bb-event-col-last">Last</span>
+                <span class="bb-event-col-latest">
+                  <span>Latest</span>
+                  <span class="bb-event-stats">{length(@topic_rows)} topics</span>
+                </span>
+              </div>
+              <div class="bb-event-rows">
+                <div
+                  :for={row <- @topic_rows}
+                  class="bb-event-row"
+                  data-role="event-row"
+                  data-topic={row.key}
+                  aria-expanded={to_string(@expanded == row.row_key)}
+                >
+                  <button
+                    type="button"
+                    class="bb-event-row-button"
+                    phx-click="expand"
+                    phx-value-row={row.row_key}
+                    phx-target={@myself}
+                  >
+                    <span class="bb-event-topic">
+                      <span class={["bb-event-dot", row.active? && "bb-event-dot-active"]}></span>
+                      <span class="bb-event-path">{row.key}</span>
+                    </span>
+                    <span class="bb-event-type bb-event-col-type">{row.message.short_type}</span>
+                    <span class="bb-event-col-rate">{row.rate}</span>
+                    <span class="bb-event-col-last bb-muted">{row.last}</span>
+                    <span class="bb-event-summary bb-event-col-latest">{row.message.summary}</span>
+                  </button>
+                  <.fields
+                    :if={@expanded == row.row_key}
+                    message={row.message}
+                    note="latest message, updating live"
+                  />
                 </div>
               </div>
+            </div>
+
+            <div :if={@view == :stream} class="bb-event-table bb-event-stream-view" data-role="event-messages">
+              <div class="bb-event-columns">
+                <span>Time</span>
+                <span>Path</span>
+                <span class="bb-event-col-type">Type</span>
+                <span class="bb-event-col-count">Count</span>
+                <span class="bb-event-col-latest">
+                  <span>Payload</span>
+                  <span class="bb-event-stats">{length(@stream_rows)} rows</span>
+                </span>
+              </div>
+              <div class="bb-event-rows">
+                <div
+                  :for={row <- @stream_rows}
+                  class="bb-event-row"
+                  data-role="event-row"
+                  data-path={row.message.path}
+                  aria-expanded={to_string(@expanded == row.row_key)}
+                >
+                  <button
+                    type="button"
+                    class="bb-event-row-button"
+                    phx-click="expand"
+                    phx-value-row={row.row_key}
+                    phx-target={@myself}
+                  >
+                    <span class="bb-event-timestamp bb-muted">{row.message.timestamp}</span>
+                    <span class="bb-event-path">{row.message.path}</span>
+                    <span class="bb-event-type bb-event-col-type">
+                      <.swatch facet={:type} value={row.message.short_type} />
+                      <span>{row.message.short_type}</span>
+                    </span>
+                    <span class="bb-event-col-count">
+                      <span :if={row.count > 1} class="bb-event-group-count" data-role="group-count">
+                        ×{row.count}
+                      </span>
+                    </span>
+                    <span class="bb-event-summary bb-event-col-latest">{row.message.summary}</span>
+                  </button>
+                  <.fields
+                    :if={@expanded == row.row_key}
+                    message={row.message}
+                    note={row.count > 1 && "latest of #{row.count}"}
+                    members={row.members}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div :if={@empty?} class="bb-empty-state">
+              <p class="bb-empty-state-message">
+                {cond do
+                  @paused -> "Paused - no new messages"
+                  @filtered? -> "Nothing matches these filters."
+                  true -> "Waiting for messages..."
+                end}
+              </p>
             </div>
           </div>
         </div>
@@ -158,39 +386,151 @@ defmodule BB.LiveView.Components.EventStream do
   end
 
   @impl Phoenix.LiveComponent
+  def handle_event("toggle_pause", _params, %{assigns: %{paused: true}} = socket) do
+    {:noreply,
+     socket
+     |> assign(paused: false, frozen: nil, new_count: 0)
+     |> schedule_refresh()
+     |> derive()}
+  end
+
   def handle_event("toggle_pause", _params, socket) do
-    {:noreply, assign(socket, :paused, not socket.assigns.paused)}
+    %{messages: messages, topics: topics} = socket.assigns
+
+    {:noreply,
+     assign(socket,
+       paused: true,
+       frozen: %{messages: messages, topics: topics, at: now(socket)}
+     )}
   end
 
   def handle_event("clear", _params, socket) do
     {:noreply,
      socket
-     |> stream(:messages, [], reset: true)
-     |> assign(message_count: 0, pending: [])}
+     |> assign(messages: [], pending: [], topics: %{}, new_count: 0, expanded: nil)
+     |> clear_frozen()
+     |> derive()}
   end
 
-  defp accept_message(socket, path, message) do
-    key = debounce_key(path, message)
-    now = System.monotonic_time(:millisecond)
-    msg_data = format_message(path, message)
+  def handle_event("select_view", %{"view" => view}, socket) do
+    {:noreply, socket |> assign(view: Map.fetch!(@views, view), expanded: nil) |> derive()}
+  end
 
+  def handle_event("toggle_group", _params, socket) do
+    {:noreply, socket |> assign(group: not socket.assigns.group, expanded: nil) |> derive()}
+  end
+
+  def handle_event("search", %{"query" => query}, socket) do
+    {:noreply, socket |> assign(:query, query) |> derive()}
+  end
+
+  def handle_event("facet", %{"facet" => facet, "value" => value, "mode" => mode}, socket) do
+    facet = Map.fetch!(@facet_names, facet)
+    mode = Map.fetch!(@facet_modes, mode)
+
+    facet_filters =
+      Map.update!(socket.assigns.facet_filters, facet, fn states ->
+        if states[value] == mode,
+          do: Map.delete(states, value),
+          else: Map.put(states, value, mode)
+      end)
+
+    {:noreply, socket |> assign(:facet_filters, facet_filters) |> derive()}
+  end
+
+  def handle_event("clear_filters", _params, socket) do
+    {:noreply, socket |> assign(facet_filters: @no_facet_filters, query: "") |> derive()}
+  end
+
+  def handle_event("expand", %{"row" => row}, socket) do
+    expanded = if socket.assigns.expanded == row, do: nil, else: row
+    {:noreply, socket |> assign(:expanded, expanded) |> derive()}
+  end
+
+  defp clear_frozen(%{assigns: %{frozen: nil}} = socket), do: socket
+
+  defp clear_frozen(socket),
+    do: assign(socket, :frozen, %{messages: [], topics: %{}, at: now(socket)})
+
+  attr(:facet, :atom, required: true)
+  attr(:value, :string, required: true)
+
+  defp swatch(%{facet: :source} = assigns) do
+    ~H"""
+    <span class="bb-event-swatch bb-event-swatch-neutral"></span>
+    """
+  end
+
+  defp swatch(assigns) do
+    ~H"""
+    <span class="bb-event-swatch" style={"--bb-event-hue: #{:erlang.phash2(@value, 360)}"}></span>
+    """
+  end
+
+  attr(:message, :map, required: true)
+  attr(:note, :any, default: nil)
+  attr(:members, :list, default: [])
+
+  defp fields(assigns) do
+    ~H"""
+    <div class="bb-event-payload" data-role="event-fields">
+      <span class="bb-event-full-type">{@message.type}<span :if={@note}> · {@note}</span></span>
+      <dl class="bb-event-fields">
+        <div :for={field <- @message.fields} class="bb-event-field">
+          <dt class="bb-event-field-name">{field.name}</dt>
+          <dd class="bb-event-field-value">{field.value}</dd>
+        </div>
+      </dl>
+      <ol :if={length(@members) > 1} class="bb-event-members" data-role="group-members">
+        <li :for={member <- @members}>
+          <span class="bb-muted">{member.timestamp}</span>
+          <span>{member.summary}</span>
+        </li>
+      </ol>
+    </div>
+    """
+  end
+
+  defp wanted?(_path, nil), do: true
+  defp wanted?([source | _path], filter), do: source in filter
+  defp wanted?([], _filter), do: false
+
+  defp now(%{assigns: %{clock: {module, function, args}}}), do: apply(module, function, args)
+
+  defp receive_message(socket, path, message, now) do
+    if debounced?(path, message, socket.assigns.last_seen, socket.assigns.debounce_window_ms, now) do
+      hold_trailing(socket, path, message, now)
+    else
+      accept_message(socket, path, message, now)
+    end
+  end
+
+  defp accept_message(socket, path, message, now) do
     socket
-    |> assign(:pending, [msg_data | socket.assigns.pending])
-    |> assign(:last_seen, Map.put(socket.assigns.last_seen, key, now))
+    |> assign(
+      pending: [format_message(path, message, now) | socket.assigns.pending],
+      last_seen: Map.put(socket.assigns.last_seen, debounce_key(path, message), now)
+    )
+    |> count_new()
     |> schedule_flush()
   end
+
+  defp count_new(%{assigns: %{paused: true, new_count: count}} = socket),
+    do: assign(socket, :new_count, count + 1)
+
+  defp count_new(socket), do: socket
 
   # Dropping every repeat inside the window would leave the stream showing the
   # first of a burst rather than where it ended (a slider dragged across a
   # parameter's range would show only its first step). The newest repeat is
   # kept instead and shown when the window closes, so a continuous stream still
   # shows about one message per window and a burst ends on its last value.
-  defp hold_trailing(socket, path, message) do
+  defp hold_trailing(socket, path, message, now) do
     key = debounce_key(path, message)
     trailing = socket.assigns.trailing
 
     unless Map.has_key?(trailing, key) do
-      elapsed = System.monotonic_time(:millisecond) - Map.fetch!(socket.assigns.last_seen, key)
+      elapsed = now - Map.fetch!(socket.assigns.last_seen, key)
 
       Phoenix.LiveView.send_update_after(
         __MODULE__,
@@ -204,10 +544,10 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp debounce_key(path, message), do: {path, message.payload.__struct__}
 
-  defp debounced?(path, message, last_seen, window_ms) do
+  defp debounced?(path, message, last_seen, window_ms, now) do
     case Map.get(last_seen, debounce_key(path, message)) do
       nil -> false
-      last -> System.monotonic_time(:millisecond) - last < window_ms
+      last -> now - last < window_ms
     end
   end
 
@@ -223,7 +563,188 @@ defmodule BB.LiveView.Components.EventStream do
     assign(socket, :flush_scheduled, true)
   end
 
-  defp format_message(path, message) do
+  # Rates and ages move on while nothing arrives, so the view is redrawn on a
+  # timer for as long as there is anything to show.
+  defp schedule_refresh(%{assigns: %{refresh_scheduled: true}} = socket), do: socket
+  defp schedule_refresh(%{assigns: %{paused: true}} = socket), do: socket
+  defp schedule_refresh(%{assigns: %{topics: topics}} = socket) when topics == %{}, do: socket
+
+  defp schedule_refresh(socket) do
+    Phoenix.LiveView.send_update_after(
+      __MODULE__,
+      [id: socket.assigns.id, event: :refresh],
+      socket.assigns.refresh_interval_ms
+    )
+
+    assign(socket, :refresh_scheduled, true)
+  end
+
+  # Rates are counted per second of arrival, before debouncing, so they
+  # reflect what the robot publishes rather than what the stream shows.
+  defp record_topic(socket, path, message, now) do
+    key = topic_key(path)
+    second = div(now, 1000)
+    topics = socket.assigns.topics
+
+    topic =
+      topics
+      |> Map.get(key, %{first_at: now, buckets: %{}})
+      |> Map.update!(:buckets, &count_second(&1, second))
+      |> Map.merge(%{last_at: now, latest: {path, message}})
+
+    assign(socket, :topics, topics |> Map.put(key, topic) |> cap_topics())
+  end
+
+  defp count_second(buckets, second) when is_map_key(buckets, second),
+    do: Map.update!(buckets, second, &(&1 + 1))
+
+  defp count_second(buckets, second) do
+    buckets
+    |> Map.reject(fn {bucket, _count} -> bucket <= second - @rate_window_s end)
+    |> Map.put(second, 1)
+  end
+
+  defp cap_topics(topics) when map_size(topics) <= @max_topics, do: topics
+
+  defp cap_topics(topics) do
+    {stalest, _topic} = Enum.min_by(topics, fn {_key, topic} -> topic.last_at end)
+    Map.delete(topics, stalest)
+  end
+
+  defp topic_key([:sensor, name | _rest]), do: format_path([:sensor, name])
+  defp topic_key([source | _rest]), do: format_path([source])
+
+  defp prune(socket, now) do
+    messages =
+      socket.assigns.messages
+      |> Enum.take_while(&(now - &1.at < @retention_ms))
+      |> Enum.take(@max_messages)
+
+    assign(socket, :messages, messages)
+  end
+
+  defp derive_unless_paused(%{assigns: %{paused: true}} = socket), do: socket
+  defp derive_unless_paused(socket), do: derive(socket)
+
+  defp derive(socket) do
+    %{messages: messages, topics: topics, at: now} = displayed(socket)
+    %{facet_filters: facet_filters, query: query} = socket.assigns
+    query = query |> String.trim() |> String.downcase()
+    shown = Enum.filter(messages, &shown?(&1, facet_filters, query))
+    topic_rows = topic_rows(topics, facet_filters, query, now)
+    stream_rows = stream_rows(shown, socket.assigns.group)
+    rows = if socket.assigns.view == :topics, do: topic_rows, else: stream_rows
+
+    assign(socket,
+      facets: facets(messages, facet_filters, query),
+      filtered?: facet_filters != @no_facet_filters or query != "",
+      shown_count: length(shown),
+      topic_rows: topic_rows,
+      stream_rows: stream_rows,
+      empty?: rows == []
+    )
+  end
+
+  defp displayed(%{assigns: %{frozen: nil, messages: messages, topics: topics}} = socket),
+    do: %{messages: messages, topics: topics, at: now(socket)}
+
+  defp displayed(%{assigns: %{frozen: frozen}}), do: frozen
+
+  defp facets(messages, facet_filters, query) do
+    for {facet, label} <- @facets do
+      states = Map.fetch!(facet_filters, facet)
+
+      counts =
+        messages
+        |> Enum.filter(&shown?(&1, facet_filters, query, facet))
+        |> Enum.frequencies_by(&facet_value(&1, facet))
+
+      values =
+        states
+        |> Map.new(fn {value, _state} -> {value, 0} end)
+        |> Map.merge(Map.new(messages, &{facet_value(&1, facet), 0}))
+        |> Map.merge(counts)
+        |> Enum.sort_by(fn {value, count} -> {-count, value} end)
+        |> Enum.map(fn {value, count} -> %{value: value, count: count, state: states[value]} end)
+
+      %{facet: facet, label: label, values: values}
+    end
+  end
+
+  defp shown?(message, facet_filters, query, skip \\ nil) do
+    Enum.all?(facet_filters, fn {facet, states} ->
+      facet == skip or passes_facet?(states, facet_value(message, facet))
+    end) and (query == "" or String.contains?(message.search, query))
+  end
+
+  defp facet_value(message, :type), do: message.short_type
+  defp facet_value(message, facet), do: Map.fetch!(message, facet)
+
+  defp passes_facet?(states, value) do
+    case Map.get(states, value) do
+      :hide -> false
+      :only -> true
+      nil -> not Enum.any?(states, fn {_value, state} -> state == :only end)
+    end
+  end
+
+  defp topic_rows(topics, facet_filters, query, now) do
+    topics
+    |> Enum.sort_by(fn {key, _topic} -> key end)
+    |> Enum.map(fn {key, %{latest: {path, message}} = topic} ->
+      %{
+        key: key,
+        row_key: "topic:" <> key,
+        message: format_message(path, message, topic.last_at),
+        rate: format_rate(topic, now),
+        last: format_age(now - topic.last_at),
+        active?: now - topic.last_at < @active_ms
+      }
+    end)
+    |> Enum.filter(&shown?(&1.message, facet_filters, query))
+  end
+
+  defp format_rate(topic, now) do
+    count =
+      topic.buckets
+      |> Enum.filter(fn {second, _count} -> second > div(now, 1000) - @rate_window_s end)
+      |> Enum.map(fn {_second, count} -> count end)
+      |> Enum.sum()
+
+    seconds = ((now - topic.first_at) / 1000) |> max(1) |> min(@rate_window_s)
+
+    case count / seconds do
+      rate when rate == 0 -> "—"
+      rate when rate < 10 -> "#{:erlang.float_to_binary(rate, decimals: 1)}/s"
+      rate -> "#{round(rate)}/s"
+    end
+  end
+
+  defp format_age(ms) when ms < 10_000, do: "#{:erlang.float_to_binary(ms / 1000, decimals: 1)} s"
+  defp format_age(ms) when ms < 60_000, do: "#{div(ms, 1000)} s"
+  defp format_age(ms), do: "#{div(ms, 60_000)} min"
+
+  defp stream_rows(shown, group) do
+    shown
+    |> Stream.chunk_by(&if(group, do: {&1.path, &1.second}, else: &1.id))
+    |> Enum.take(@max_rows)
+    |> Enum.map(fn [newest | _older] = members ->
+      %{
+        row_key: "message:#{newest.id}",
+        message: newest,
+        count: length(members),
+        members: members
+      }
+    end)
+  end
+
+  defp count_text(1), do: "1 message"
+  defp count_text(count), do: "#{count} messages"
+
+  defp new_count_text(count) when count > 999, do: "999+ new"
+  defp new_count_text(count), do: "#{count} new"
+
+  defp format_message(path, message, at) do
     timestamp_str =
       message.wall_time
       |> DateTime.from_unix!(:nanosecond)
@@ -232,15 +753,28 @@ defmodule BB.LiveView.Components.EventStream do
 
     payload_struct = message.payload
     type_name = payload_struct.__struct__ |> Module.split() |> Enum.join(".")
+    short_type = short_type_name(payload_struct.__struct__)
+    path_str = format_path(path)
+    summary = format_payload_summary(payload_struct)
+    fields = format_payload_fields(payload_struct)
 
     %{
-      id: System.unique_integer([:positive]),
+      id: System.unique_integer([:positive, :monotonic]),
+      at: at,
+      second: div(message.wall_time, 1_000_000_000),
       timestamp: timestamp_str,
-      path: format_path(path),
+      path: path_str,
+      source: path |> Enum.take(1) |> format_path(),
+      topic: topic_key(path),
       type: type_name,
-      short_type: short_type_name(payload_struct.__struct__),
-      summary: format_payload_summary(payload_struct),
-      fields: format_payload_fields(payload_struct)
+      short_type: short_type,
+      summary: summary,
+      fields: fields,
+      search:
+        [path_str, short_type, summary | Enum.map(fields, & &1.value)]
+        |> Enum.reject(&is_nil/1)
+        |> Enum.join(" ")
+        |> String.downcase()
     }
   end
 
@@ -255,7 +789,8 @@ defmodule BB.LiveView.Components.EventStream do
   defp short_type_name(module) do
     module
     |> Module.split()
-    |> List.last()
+    |> Enum.take(-2)
+    |> Enum.join(".")
   end
 
   defp format_payload_summary(payload) do

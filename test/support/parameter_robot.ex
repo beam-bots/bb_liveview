@@ -5,7 +5,8 @@
 defmodule BB.LiveView.ParameterRobot do
   @moduledoc """
   A robot whose parameters cover each type the parameters widget can render,
-  including unit-typed parameters with and without bounds.
+  including unit-typed parameters with and without bounds, in nested groups,
+  at the top level, and across a bridge.
   """
   use BB
 
@@ -29,7 +30,23 @@ defmodule BB.LiveView.ParameterRobot do
       param(:profile, type: :atom, default: :linear)
       param(:label, type: :string, default: "waist")
       param(:inverted, type: :boolean, default: false)
+
+      group :limits do
+        param(:speed, type: :float, default: 1.0)
+      end
     end
+
+    group :servos do
+      group :left_wheel do
+        group :pid do
+          param(:kp, type: :float, default: 2.0, min: 0.0, max: 10.0)
+        end
+      end
+    end
+
+    param(:volume, type: :integer, default: 3)
+
+    bridge(:flight, {BB.Test.ParameterBridge, remote_params: %{"PITCH_RATE_P" => 0.1}})
   end
 
   topology do

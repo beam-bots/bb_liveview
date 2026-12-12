@@ -157,7 +157,7 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
 
       assert facet_values(view, :topic) == [
                "sensor.battery",
-               "sensor.left_wheel",
+               "sensor.left_wheel.position",
                "sensor.right_wheel",
                "state_machine"
              ]
@@ -175,7 +175,7 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
       assert count(view) == "2 messages"
 
       assert texts(view, "[data-role=event-row] .bb-event-path") == [
-               "sensor.left_wheel",
+               "sensor.left_wheel.position",
                "sensor.right_wheel"
              ]
 
@@ -255,6 +255,17 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
              ]
 
       assert has_element?(view, "[data-topic='sensor.right_wheel'] .bb-event-dot-active")
+    end
+
+    test "gives an estimator under a camera a row of its own", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+
+      deliver(view, [:sensor, :navcam], battery())
+      deliver(view, [:sensor, :navcam, :terrain], joints())
+      flush(view)
+
+      assert has_element?(view, "[data-topic='sensor.navcam']", "Sensor.BatteryState")
+      assert has_element?(view, "[data-topic='sensor.navcam.terrain']", "Sensor.JointState")
     end
 
     test "counts every message for the rate, debounced or not", %{conn: conn, clock: clock} do

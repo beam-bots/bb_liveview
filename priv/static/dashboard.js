@@ -10450,6 +10450,48 @@ var Elapsed = {
   }
 };
 
+// js/event_stream/histogram.js
+function barAt(x, { left, width }, bars) {
+  const bar = Math.floor((x - left) / width * bars);
+  return Math.max(0, Math.min(bars - 1, bar));
+}
+function dragWindow(start, current, previous) {
+  const from = Math.min(start, current);
+  const to = Math.max(start, current);
+  if (previous && previous.from === from && previous.to === to) return null;
+  return { from, to };
+}
+
+// js/hooks/event_histogram.js
+var EventHistogram = {
+  mounted() {
+    this.el.addEventListener("pointerdown", (event) => {
+      this.el.setPointerCapture(event.pointerId);
+      this.start = this.barAt(event);
+      this.selected = null;
+      this.select(this.start);
+    });
+    this.el.addEventListener("pointermove", (event) => {
+      if (this.start !== void 0) this.select(this.barAt(event));
+    });
+    const finish = () => {
+      this.start = void 0;
+    };
+    this.el.addEventListener("pointerup", finish);
+    this.el.addEventListener("pointercancel", finish);
+  },
+  barAt(event) {
+    const bars = Number.parseInt(this.el.dataset.bars, 10);
+    return barAt(event.clientX, this.el.getBoundingClientRect(), bars);
+  },
+  select(bar) {
+    const window2 = dragWindow(this.start, bar, this.selected);
+    if (!window2) return;
+    this.selected = window2;
+    this.pushEventTo(this.el, "select_window", window2);
+  }
+};
+
 // js/sparkline/history.js
 function addSample(samples, value, at, windowMs) {
   const all = [...samples, { at, value }];
@@ -32066,6 +32108,7 @@ var Hooks2 = {
   CopyText,
   DrivePad,
   Elapsed,
+  EventHistogram,
   Sparkline,
   ThemeToggle,
   Visualisation

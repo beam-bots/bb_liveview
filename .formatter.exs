@@ -28,12 +28,17 @@ spark_locals_without_parens = [
   parameters: 0,
   parameters: 1,
   parameters: 2,
+  publish: 1,
+  rate: 1,
   screen: 1,
   screen: 2,
   side: 0,
   side: 1,
   span: 1,
+  stop: 1,
+  throttle_scale: 1,
   title: 1,
+  turn_scale: 1,
   visualisation: 0,
   visualisation: 1
 ]

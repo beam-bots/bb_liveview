@@ -24,7 +24,7 @@ Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) 
 - **Safety Controls** - Arm/disarm robot with visual state indicators
 - **Joint Control** - Real-time sliders for all movable joints with position feedback
 - **3D Visualisation** - Interactive Three.js view with orbit controls showing live robot pose
-- **Drive** - Optional hold-to-drive with the arrow keys, WASD or an on-screen pad
+- **Drive** - Hold-to-drive with the arrow keys, WASD or an on-screen pad, as a `drive` panel
 - **Event Stream** - Monitor PubSub messages with filtering and pause/resume
 - **Command Execution** - Dynamic forms for robot commands based on DSL definitions
 - **Parameter Editor** - View and modify runtime parameters with type-specific controls
@@ -138,7 +138,6 @@ The `bb_dashboard/2` macro accepts the following options:
 | Option | Required | Description |
 |--------|----------|-------------|
 | `:robot` | Yes | The robot module (must `use BB`) |
-| `:drive` | No | Adds the Drive widget; see [Drive](#drive) |
 | `:ice_servers` | No | STUN/TURN servers for camera previews; see [Cameras](#cameras) |
 
 ## Screens
@@ -201,12 +200,17 @@ Interactive Three.js renderer showing:
 
 ### Drive
 
-An optional widget for driving a robot by hand, enabled with the `:drive` option:
+A panel for driving a robot by hand. Add it to a screen in the robot's
+`dashboard` section, naming the functions that drive it:
 
 ```elixir
-bb_dashboard "/robot",
-  robot: MyRobot,
-  drive: [publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}]
+dashboard do
+  screen :operate do
+    side do
+      drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+    end
+  end
+end
 ```
 
 - Nothing is captured until you press **Take control**, and never while typing in a form field

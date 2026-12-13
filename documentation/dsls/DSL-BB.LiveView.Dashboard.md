@@ -18,7 +18,7 @@ Declares the screens of a robot's dashboard.
           end
 
           side do
-            drive()
+            drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
             commands [:home, :stow]
             joints()
           end
@@ -303,11 +303,16 @@ Target: `BB.LiveView.Dashboard.Panel`
 ### dashboard.screen.main.drive
 
 
-Hold-to-drive with the keyboard or an on-screen pad. Uses the `:drive`
-option given to `BB.LiveView.Router.bb_dashboard/2`.
+Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
 
 
 
+
+### Examples
+```
+drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+```
 
 
 
@@ -316,6 +321,11 @@ option given to `BB.LiveView.Router.bb_dashboard/2`.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`publish`](#dashboard-screen-main-drive-publish){: #dashboard-screen-main-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
+| [`stop`](#dashboard-screen-main-drive-stop){: #dashboard-screen-main-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
+| [`rate`](#dashboard-screen-main-drive-rate){: #dashboard-screen-main-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
+| [`throttle_scale`](#dashboard-screen-main-drive-throttle_scale){: #dashboard-screen-main-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
+| [`turn_scale`](#dashboard-screen-main-drive-turn_scale){: #dashboard-screen-main-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
 | [`span`](#dashboard-screen-main-drive-span){: #dashboard-screen-main-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
 | [`title`](#dashboard-screen-main-drive-title){: #dashboard-screen-main-drive-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
 
@@ -634,11 +644,16 @@ Target: `BB.LiveView.Dashboard.Panel`
 ### dashboard.screen.side.drive
 
 
-Hold-to-drive with the keyboard or an on-screen pad. Uses the `:drive`
-option given to `BB.LiveView.Router.bb_dashboard/2`.
+Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
 
 
 
+
+### Examples
+```
+drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+```
 
 
 
@@ -647,6 +662,11 @@ option given to `BB.LiveView.Router.bb_dashboard/2`.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`publish`](#dashboard-screen-side-drive-publish){: #dashboard-screen-side-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
+| [`stop`](#dashboard-screen-side-drive-stop){: #dashboard-screen-side-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
+| [`rate`](#dashboard-screen-side-drive-rate){: #dashboard-screen-side-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
+| [`throttle_scale`](#dashboard-screen-side-drive-throttle_scale){: #dashboard-screen-side-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
+| [`turn_scale`](#dashboard-screen-side-drive-turn_scale){: #dashboard-screen-side-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
 | [`span`](#dashboard-screen-side-drive-span){: #dashboard-screen-side-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
 | [`title`](#dashboard-screen-side-drive-title){: #dashboard-screen-side-drive-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
 
@@ -945,11 +965,16 @@ Target: `BB.LiveView.Dashboard.Panel`
 ### dashboard.screen.drive
 
 
-Hold-to-drive with the keyboard or an on-screen pad. Uses the `:drive`
-option given to `BB.LiveView.Router.bb_dashboard/2`.
+Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
 
 
 
+
+### Examples
+```
+drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+```
 
 
 
@@ -958,6 +983,11 @@ option given to `BB.LiveView.Router.bb_dashboard/2`.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`publish`](#dashboard-screen-drive-publish){: #dashboard-screen-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
+| [`stop`](#dashboard-screen-drive-stop){: #dashboard-screen-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
+| [`rate`](#dashboard-screen-drive-rate){: #dashboard-screen-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
+| [`throttle_scale`](#dashboard-screen-drive-throttle_scale){: #dashboard-screen-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
+| [`turn_scale`](#dashboard-screen-drive-turn_scale){: #dashboard-screen-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
 | [`span`](#dashboard-screen-drive-span){: #dashboard-screen-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
 | [`title`](#dashboard-screen-drive-title){: #dashboard-screen-drive-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
 

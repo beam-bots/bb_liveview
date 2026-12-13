@@ -4,9 +4,9 @@
 
 defmodule BB.LiveView.DriveRobot do
   @moduledoc """
-  A minimal robot mounted with a `:drive` option, for the Drive widget tests.
+  A minimal robot with a drive panel, for the Drive widget tests.
   """
-  use BB
+  use BB, extensions: [BB.LiveView.Dashboard]
 
   settings do
     name(:drive_robot)
@@ -14,6 +14,18 @@ defmodule BB.LiveView.DriveRobot do
 
   topology do
     link :base_link do
+    end
+  end
+
+  dashboard do
+    screen :operate do
+      side do
+        drive(
+          publish: {BB.LiveView.DriveRecorder, :tick},
+          stop: {BB.LiveView.DriveRecorder, :stop},
+          throttle_scale: 0.5
+        )
+      end
     end
   end
 end

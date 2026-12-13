@@ -85,7 +85,7 @@ Main LiveView that:
 | Command | `command.ex` | Command execution forms |
 | Parameters | `parameters.ex` | Runtime parameter editor |
 | Cameras | `cameras.ex` | Camera discovery and WebRTC previews |
-| Drive | `drive.ex` | Hold-to-drive, when `bb_dashboard` has `:drive` |
+| Drive | `drive.ex` | Hold-to-drive, from a `drive` panel's `publish` and `stop` functions |
 
 Panels take their DSL selection as `only` (joints, commands, parameter
 groups, camera) or `filter` (event stream).

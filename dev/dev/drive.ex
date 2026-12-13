@@ -4,7 +4,7 @@
 
 defmodule Dev.Drive do
   @moduledoc """
-  The dev dashboard's `:drive` functions. The arm has no wheels, so they only
+  The dev dashboard's drive functions. The arm has no wheels, so they only
   log what the Drive panel sends.
   """
   require Logger

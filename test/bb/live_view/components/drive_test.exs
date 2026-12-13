@@ -8,6 +8,7 @@ defmodule BB.LiveView.Components.DriveTest do
   import Phoenix.ConnTest
   import Phoenix.LiveViewTest
 
+  alias BB.LiveView.Dashboard.Panel
   alias BB.LiveView.Drive
   alias BB.LiveView.DriveRobot
 
@@ -137,21 +138,19 @@ defmodule BB.LiveView.Components.DriveTest do
   end
 
   describe "BB.LiveView.Drive" do
-    test "new!/1 requires publish and stop" do
-      assert_raise Spark.Options.ValidationError, fn -> Drive.new!(publish: {M, :f}) end
-    end
-
     test "available?/1 checks the functions exist" do
       assert Drive.available?(
-               Drive.new!(
+               drive_panel(
                  publish: {BB.LiveView.DriveRecorder, :tick},
                  stop: {BB.LiveView.DriveRecorder, :stop}
                )
              )
 
       refute Drive.available?(
-               Drive.new!(publish: {BB.LiveView.DriveRecorder, :nope}, stop: {Nope, :stop})
+               drive_panel(publish: {BB.LiveView.DriveRecorder, :nope}, stop: {Nope, :stop})
              )
     end
   end
+
+  defp drive_panel(fields), do: struct!(%Panel{type: :drive}, fields)
 end

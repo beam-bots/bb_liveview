@@ -40,12 +40,26 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
         robot = robot_names(dsl)
 
         screens
-        |> Enum.flat_map(&screen_errors(&1, robot))
+        |> duplicate_errors()
+        |> Enum.concat(Enum.flat_map(screens, &screen_errors(&1, robot)))
         |> case do
           [] -> {:ok, dsl}
           [{screen, entity, message} | _] -> {:error, error(dsl, screen, entity, message)}
         end
     end
+  end
+
+  # Spark's own check for repeated names only warns, and a repeated screen's
+  # tab could never be shown.
+  defp duplicate_errors(screens) do
+    {errors, _seen} =
+      Enum.flat_map_reduce(screens, MapSet.new(), fn %Screen{name: name} = screen, seen ->
+        if MapSet.member?(seen, name),
+          do: {[{screen, screen, "there is already a screen named `#{inspect(name)}`"}], seen},
+          else: {[], MapSet.put(seen, name)}
+      end)
+
+    errors
   end
 
   defp screen_errors(%Screen{name: name} = screen, _robot) when name in @reserved_screens,

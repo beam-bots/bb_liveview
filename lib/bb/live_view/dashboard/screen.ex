@@ -15,11 +15,11 @@ defmodule BB.LiveView.Dashboard.Screen do
   defstruct [
     :__identifier__,
     :__spark_metadata__,
+    :columns,
     :main,
     :name,
     :side,
     :title,
-    columns: 4,
     layout: :split,
     panels: []
   ]
@@ -27,7 +27,7 @@ defmodule BB.LiveView.Dashboard.Screen do
   @type t :: %__MODULE__{
           __identifier__: term(),
           __spark_metadata__: term(),
-          columns: pos_integer(),
+          columns: pos_integer() | nil,
           layout: :split | :grid,
           main: Region.t() | nil,
           name: atom(),
@@ -46,6 +46,11 @@ defmodule BB.LiveView.Dashboard.Screen do
     |> String.replace("_", " ")
     |> String.capitalize()
   end
+
+  @doc "How many columns a `:grid` screen has."
+  @spec columns(t()) :: pos_integer()
+  def columns(%__MODULE__{columns: nil}), do: 4
+  def columns(%__MODULE__{columns: columns}), do: columns
 
   @doc "Every panel on the screen, in the order they are declared."
   @spec panels(t()) :: [Panel.t()]

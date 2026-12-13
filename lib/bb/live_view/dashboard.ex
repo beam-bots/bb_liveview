@@ -252,8 +252,7 @@ defmodule BB.LiveView.Dashboard do
       ],
       columns: [
         type: :pos_integer,
-        default: 4,
-        doc: "How many columns a `:grid` screen has."
+        doc: "How many columns a `:grid` screen has: 4 unless given. Only for `:grid` screens."
       ]
     ]
   }

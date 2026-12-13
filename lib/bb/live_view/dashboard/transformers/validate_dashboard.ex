@@ -20,7 +20,7 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   use Spark.Dsl.Transformer
 
   alias BB.Dsl.{Bridge, Command, Joint, Link, ParamGroup}
-  alias BB.LiveView.Dashboard.{Panel, Screen}
+  alias BB.LiveView.Dashboard.{Panel, Region, Screen}
   alias Spark.Dsl.{Entity, Transformer}
   alias Spark.Error.DslError
 
@@ -77,7 +77,13 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   defp layout_errors(%Screen{layout: :grid, panels: []} = screen),
     do: [{screen, screen, "a `:grid` screen needs at least one panel"}]
 
-  defp layout_errors(%Screen{layout: :grid}), do: []
+  defp layout_errors(%Screen{layout: :grid, panels: panels} = screen) do
+    columns = Screen.columns(screen)
+
+    for %Panel{span: {span, _rows}} = panel <- panels, span > columns do
+      {screen, panel, "`span` is #{span} columns wide, but the screen has #{columns}"}
+    end
+  end
 
   defp layout_errors(%Screen{layout: :split, panels: [_ | _]} = screen),
     do: [
@@ -88,11 +94,22 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   defp layout_errors(%Screen{layout: :split, main: nil, side: nil} = screen),
     do: [{screen, screen, "a `:split` screen needs a `main` or a `side` region"}]
 
-  defp layout_errors(%Screen{layout: :split} = screen) do
-    screen
-    |> Screen.panels()
-    |> Enum.reject(&(&1.span == {1, 1}))
-    |> Enum.map(&{screen, &1, "`span` only applies to panels on a `:grid` screen"})
+  defp layout_errors(%Screen{layout: :split, columns: columns} = screen)
+       when not is_nil(columns),
+       do: [{screen, screen, "`columns` only applies to a `:grid` screen"}]
+
+  defp layout_errors(%Screen{layout: :split, main: main, side: side} = screen) do
+    empty_regions =
+      for %Region{panels: [], region: region} = empty <- [main, side],
+          do: {screen, empty, "`#{region}` needs at least one panel"}
+
+    spans =
+      screen
+      |> Screen.panels()
+      |> Enum.reject(&(&1.span == {1, 1}))
+      |> Enum.map(&{screen, &1, "`span` only applies to panels on a `:grid` screen"})
+
+    empty_regions ++ spans
   end
 
   defp panel_errors(screen, %Panel{type: :joints, joints: joints} = panel, robot),

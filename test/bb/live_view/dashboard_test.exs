@@ -149,6 +149,34 @@ defmodule BB.LiveView.DashboardTest do
       )
     end
 
+    test "refuses columns on a split screen" do
+      assert_dsl_error(
+        "screen :s do\n columns 3\n main do\n joints()\n end\n end",
+        "`columns` only applies to a `:grid` screen"
+      )
+    end
+
+    test "refuses a span wider than the grid" do
+      assert_dsl_error(
+        "screen :s do\n layout :grid\n columns 2\n joints span: {3, 1}\n end",
+        "`span` is 3 columns wide, but the screen has 2"
+      )
+    end
+
+    test "refuses a span wider than the grid's default four columns" do
+      assert_dsl_error(
+        "screen :s do\n layout :grid\n joints span: {5, 1}\n end",
+        "but the screen has 4"
+      )
+    end
+
+    test "refuses an empty region" do
+      assert_dsl_error(
+        "screen :s do\n main do\n joints()\n end\n side do\n end\n end",
+        "`side` needs at least one panel"
+      )
+    end
+
     test "refuses a drive panel without its functions" do
       assert_dsl_error(
         "screen :s do\n side do\n drive publish: {M, :tick}\n end\n end",

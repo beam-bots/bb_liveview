@@ -282,6 +282,16 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
       assert text(view, "[data-topic='sensor.battery'] .bb-event-col-rate") == "10/s"
     end
 
+    test "rounds a rate just under ten up to a whole number", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock, %{"debounce_window_ms" => @longer_than_any_test})
+
+      for _ <- 1..20, do: deliver(view, [:sensor, :battery], battery())
+      advance(clock, 2010)
+      refresh(view)
+
+      assert text(view, "[data-topic='sensor.battery'] .bb-event-col-rate") == "10/s"
+    end
+
     test "ages a quiet topic on refresh", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock)
       deliver(view, [:sensor, :battery], battery())

@@ -326,7 +326,7 @@
 
 .bb-event-topics .bb-event-columns,
 .bb-event-topics .bb-event-row-button {
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 150px 64px minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 141px 64px minmax(0, 2fr);
 }
 
 .bb-event-stream-view .bb-event-columns,
@@ -439,16 +439,19 @@
   display: block;
 }
 
+/* Bars a whole number of pixels wide: shared out across the column, thirty
+   of them round to a ragged mix of one, two and three pixels. */
 .bb-event-rate-spark {
   display: flex;
-  flex: 1;
+  flex: none;
   align-items: flex-end;
   gap: 1px;
   height: 20px;
 }
 
 .bb-event-rate-spark > span {
-  flex: 1;
+  flex: none;
+  width: 2px;
   background: var(--bb-accent);
 }
 
@@ -536,7 +539,7 @@
 
   .bb-event-topics .bb-event-columns,
   .bb-event-topics .bb-event-row-button {
-    grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1.2fr);
+    grid-template-columns: minmax(0, 1fr) 141px minmax(0, 1.2fr);
   }
 
   .bb-event-stream-view .bb-event-columns,

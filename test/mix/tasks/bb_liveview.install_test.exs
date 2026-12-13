@@ -100,6 +100,41 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
       assert endpoint =~ ~s|from: {:bb_liveview, "priv/static"}|
     end
 
+    test "changes nothing when run a second time" do
+      phx_with_robot()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> apply_igniter!()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged()
+    end
+
+    test "doesn't mount a robot the router already mounts under an alias" do
+      router = """
+      defmodule TestWeb.Router do
+        use Phoenix.Router
+        import BB.LiveView.Router
+
+        alias Test.Robot
+
+        pipeline :browser do
+          plug(:accepts, ["html"])
+        end
+
+        scope "/" do
+          pipe_through(:browser)
+
+          bb_dashboard("/robot", robot: Robot)
+        end
+      end
+      """
+
+      test_project(files: Map.put(@phx_files, "lib/test_web/router.ex", router))
+      |> Igniter.compose_task("bb.install")
+      |> apply_igniter!()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged("lib/test_web/router.ex")
+    end
+
     test "endpoint patch is idempotent" do
       phx_with_robot()
       |> Igniter.compose_task("bb_liveview.install")
@@ -243,14 +278,6 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
       |> assert_has_warning(
         &(&1 =~ "drive publish: {Test.Robot.Drive, :tick}, stop: {Test.Robot.Drive, :stop}")
       )
-    end
-
-    test "changes the robot no further when run a second time" do
-      phx_with_robot()
-      |> Igniter.compose_task("bb_liveview.install")
-      |> apply_igniter!()
-      |> Igniter.compose_task("bb_liveview.install")
-      |> assert_unchanged("lib/test/robot.ex")
     end
 
     test "leaves a robot's own dashboard as it is" do

@@ -9,7 +9,9 @@ if Code.ensure_loaded?(Igniter) do
     #{@shortdoc}
 
     Imports the package's formatter rules, gives the robot a `dashboard`
-    section, and mounts the BB dashboard inside your Phoenix router.
+    section, and mounts the BB dashboard inside your Phoenix router. Running
+    it again changes nothing: a router that already has a `bb_dashboard` for
+    the robot, at any path, is left as it is.
 
     The `dashboard` section adds `BB.LiveView.Dashboard` to the robot's
     extensions and declares two screens to start from: **Operate**, with the
@@ -201,14 +203,41 @@ if Code.ensure_loaded?(Igniter) do
     end
 
     defp mount_dashboard(igniter, router, path, robot_module) do
-      contents = """
-      import BB.LiveView.Router
-      bb_dashboard #{inspect(path)}, robot: #{inspect(robot_module)}
-      """
-
       igniter
-      |> Phoenix.append_to_scope("/", contents, router: router, with_pipelines: [:browser])
+      |> mount_in_router(router, path, robot_module)
       |> add_bb_assets_static_plug()
+    end
+
+    defp mount_in_router(igniter, router, path, robot_module) do
+      if mounted?(igniter, router, robot_module) do
+        igniter
+      else
+        contents = """
+        import BB.LiveView.Router
+        bb_dashboard #{inspect(path)}, robot: #{inspect(robot_module)}
+        """
+
+        Phoenix.append_to_scope(igniter, "/", contents,
+          router: router,
+          with_pipelines: [:browser]
+        )
+      end
+    end
+
+    defp mounted?(igniter, router, robot_module) do
+      {:ok, {_igniter, _source, zipper}} = Module.find_module(igniter, router)
+
+      match?(
+        {:ok, _mount},
+        Common.move_to(zipper, fn zipper ->
+          Function.function_call?(zipper, :bb_dashboard, 2) and
+            Function.argument_matches_predicate?(
+              zipper,
+              1,
+              &keyword_equals?(&1, :robot, robot_module)
+            )
+        end)
+      )
     end
 
     # Inserts `plug Plug.Static, at: "/__bb_assets__", from: {:bb_liveview,
@@ -269,7 +298,7 @@ if Code.ensure_loaded?(Igniter) do
     defp find_plug_static_for_path(zipper, at_path) do
       Function.move_to_function_call_in_current_scope(zipper, :plug, [2], fn z ->
         Function.argument_equals?(z, 0, Plug.Static) and
-          Function.argument_matches_predicate?(z, 1, &keyword_at_equals?(&1, at_path))
+          Function.argument_matches_predicate?(z, 1, &keyword_equals?(&1, :at, at_path))
       end)
     end
 
@@ -279,8 +308,8 @@ if Code.ensure_loaded?(Igniter) do
       end)
     end
 
-    defp keyword_at_equals?(zipper, expected) do
-      case Igniter.Code.Keyword.get_key(zipper, :at) do
+    defp keyword_equals?(zipper, key, expected) do
+      case Igniter.Code.Keyword.get_key(zipper, key) do
         {:ok, value_zipper} -> Common.nodes_equal?(value_zipper, expected)
         _ -> false
       end

@@ -3,16 +3,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Drive do
-  @moduledoc """
-  LiveComponent for hold-to-drive; see `BB.LiveView.Drive`.
+  @moduledoc false
 
-  Driving is off until the user takes control, so the arrow keys keep their
-  usual job on the rest of the page. In control, the `DrivePad` hook turns
-  held keys (arrows, or WASD by position on any keyboard layout) and presses
-  on the on-screen pad into `"drive"` ticks, and a `"drive_stop"` when the
-  last one is let go. Releasing control, with the button or Esc, stops the
-  robot too.
-  """
+  # LiveComponent for hold-to-drive; see `BB.LiveView.Drive`.
+  #
+  # Driving is off until the user takes control, so the arrow keys keep their
+  # usual job on the rest of the page. In control, the `DrivePad` hook turns
+  # held keys (arrows, or WASD by position on any keyboard layout) and presses
+  # on the on-screen pad into `"drive"` ticks, and a `"drive_stop"` when the
+  # last one is let go. Releasing control, with the button or Esc, stops the
+  # robot too.
+
   use Phoenix.LiveComponent
 
   alias BB.LiveView.Drive

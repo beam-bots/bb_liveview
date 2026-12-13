@@ -3,33 +3,34 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.EventStream do
-  @moduledoc """
-  LiveComponent for watching the messages a robot publishes.
+  @moduledoc false
 
-  Two views of the same messages:
+  # LiveComponent for watching the messages a robot publishes.
+  #
+  # Two views of the same messages:
+  #
+  # - **Topics** - one row per publishing path, with its message type, rate
+  #   over the last 30 seconds, the age of its newest message and a summary of
+  #   it. An estimator nested under a camera publishes beneath the camera's
+  #   path, so it gets a row of its own.
+  # - **Stream** - every message, newest first. Consecutive messages on the
+  #   same path within the same second can be grouped into one row.
+  #
+  # Above both, a chart of messages per second over the last minute, stacked
+  # by message type or topic. It counts what arrives before the stream's
+  # debounce, as the rates do. Dragging across it pauses and narrows the
+  # views to that window: the stream to its messages, the topics to those that
+  # published in it.
+  #
+  # Facets on the left narrow both views (and the chart) by source, message
+  # type and topic; a search box matches path, type and content. Pausing
+  # freezes the view while messages keep arriving, and resuming shows them.
+  #
+  # The `filter` assign limits the panel to messages whose path starts with one
+  # of the given atoms; `nil` shows everything.
+  #
+  # Messages are kept for a minute, up to a thousand of them.
 
-  - **Topics** - one row per publishing path, with its message type, rate
-    over the last 30 seconds, the age of its newest message and a summary of
-    it. An estimator nested under a camera publishes beneath the camera's
-    path, so it gets a row of its own.
-  - **Stream** - every message, newest first. Consecutive messages on the
-    same path within the same second can be grouped into one row.
-
-  Above both, a chart of messages per second over the last minute, stacked
-  by message type or topic. It counts what arrives before the stream's
-  debounce, as the rates do. Dragging across it pauses and narrows the
-  views to that window: the stream to its messages, the topics to those that
-  published in it.
-
-  Facets on the left narrow both views (and the chart) by source, message
-  type and topic; a search box matches path, type and content. Pausing
-  freezes the view while messages keep arriving, and resuming shows them.
-
-  The `filter` assign limits the panel to messages whose path starts with one
-  of the given atoms; `nil` shows everything.
-
-  Messages are kept for a minute, up to a thousand of them.
-  """
   use Phoenix.LiveComponent
 
   @default_flush_interval_ms 500

@@ -311,6 +311,8 @@ Visit `http://localhost:4000` to see the dashboard with a simulated WidowX-200 s
 
 - [Your First Dashboard](https://hexdocs.pm/bb_liveview/01-your-first-dashboard.html) - getting started tutorial
 - [Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html) - declaring screens and panels
+- [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html) - camera previews over WebRTC
 - [How the dashboard's assets are served](https://hexdocs.pm/bb_liveview/how-dashboard-assets-are-served.html) - why they're served from the endpoint
+- [`BB.LiveView.Dashboard` DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html) - every screen and panel option
 
 Full API documentation is available at [HexDocs](https://hexdocs.pm/bb_liveview).

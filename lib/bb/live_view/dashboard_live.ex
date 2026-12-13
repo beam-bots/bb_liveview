@@ -85,11 +85,10 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:requested_screen, nil)
       |> assign(:panels, [])
       |> assign(:viewport, %{})
-      |> assign(:joint_positions, %{})
-      |> assign(:latest_joint_message, nil)
-      |> assign(:joint_state_flush_scheduled, false)
       |> assign_new(:ice_servers, fn -> [] end)
       |> put_watches(%{})
+      |> put_private(:bb_joint_positions, %{})
+      |> put_private(:bb_joint_flush_scheduled?, false)
 
     if connected?(socket) do
       subscribe_to_robot(robot_module)
@@ -162,35 +161,25 @@ defmodule BB.LiveView.DashboardLive do
     # own topic. Accumulate them into one running pose so a flush updates every
     # joint together — pushing only the latest single message per throttle
     # window makes the visualisation update one joint at a time and look jerky.
+    # The pose is private state, so a message causes no render of its own.
     positions = js.names |> Enum.zip(js.positions) |> Map.new()
 
-    socket =
-      socket
-      |> assign(:joint_positions, Map.merge(socket.assigns.joint_positions, positions))
-      |> assign(:latest_joint_message, {path, message})
-      |> schedule_joint_state_flush()
-      |> deliver(path, message)
-
-    {:noreply, socket}
-  end
-
-  def handle_info(:flush_joint_state, %{assigns: %{latest_joint_message: nil}} = socket) do
-    {:noreply, assign(socket, :joint_state_flush_scheduled, false)}
+    socket
+    |> put_private(:bb_joint_positions, Map.merge(socket.private.bb_joint_positions, positions))
+    |> schedule_joint_state_flush()
+    |> send_panels(EventStream, {:new_message, path, message})
+    |> deliver(path, message)
+    |> noreply()
   end
 
   def handle_info(:flush_joint_state, socket) do
-    {path, message} = socket.assigns.latest_joint_message
-    positions = socket.assigns.joint_positions
+    positions = socket.private.bb_joint_positions
 
     socket
     |> send_panels(JointControl, {:positions_updated, positions})
     |> send_panels(Visualisation, {:positions_updated, positions})
-    |> send_panels(EventStream, {:new_message, path, message})
-
-    {:noreply,
-     socket
-     |> assign(:latest_joint_message, nil)
-     |> assign(:joint_state_flush_scheduled, false)}
+    |> put_private(:bb_joint_flush_scheduled?, false)
+    |> noreply()
   end
 
   def handle_info(
@@ -350,7 +339,8 @@ defmodule BB.LiveView.DashboardLive do
           <.screen_panel
             :for={instance <- @panels}
             instance={instance}
-            assigns={assigns}
+            robot_module={@robot_module}
+            ice_servers={@ice_servers}
             style={"grid-column: span #{elem(instance.panel.span, 0)}; grid-row: span #{elem(instance.panel.span, 1)}"}
           />
         <% else %>
@@ -389,13 +379,19 @@ defmodule BB.LiveView.DashboardLive do
               <.screen_panel
                 :if={instance.rendered? or instance.module == Cameras}
                 instance={instance}
-                assigns={assigns}
+                robot_module={@robot_module}
+                ice_servers={@ice_servers}
               />
             </div>
           </section>
 
           <aside :if={side_panels(@panels) != []} class="bb-region-side">
-            <.screen_panel :for={instance <- side_panels(@panels)} instance={instance} assigns={assigns} />
+            <.screen_panel
+              :for={instance <- side_panels(@panels)}
+              instance={instance}
+              robot_module={@robot_module}
+              ice_servers={@ice_servers}
+            />
           </aside>
         <% end %>
       </main>
@@ -404,7 +400,8 @@ defmodule BB.LiveView.DashboardLive do
   end
 
   attr(:instance, :map, required: true)
-  attr(:assigns, :map, required: true)
+  attr(:robot_module, :atom, required: true)
+  attr(:ice_servers, :list, required: true)
   attr(:style, :string, default: nil)
 
   defp screen_panel(%{instance: %{problem: problem}} = assigns) when is_binary(problem) do
@@ -424,34 +421,34 @@ defmodule BB.LiveView.DashboardLive do
         module={@instance.module}
         id={@instance.id}
         title={@instance.title}
-        robot_module={@assigns.robot_module}
-        {panel_assigns(@instance, @assigns)}
+        robot_module={@robot_module}
+        {panel_assigns(@instance, @ice_servers)}
       />
     </section>
     """
   end
 
-  defp panel_assigns(%{panel: %Panel{type: :camera, camera: camera}} = instance, assigns),
-    do: [only: camera, ice_servers: assigns.ice_servers, visible: instance.rendered?]
+  defp panel_assigns(%{panel: %Panel{type: :camera, camera: camera}} = instance, ice_servers),
+    do: [only: camera, ice_servers: ice_servers, visible: instance.rendered?]
 
-  defp panel_assigns(%{panel: panel}, assigns), do: panel_assigns(panel, assigns)
+  defp panel_assigns(%{panel: panel}, ice_servers), do: panel_assigns(panel, ice_servers)
 
-  defp panel_assigns(%Panel{type: :commands, commands: commands}, _assigns),
+  defp panel_assigns(%Panel{type: :commands, commands: commands}, _ice_servers),
     do: [only: commands]
 
-  defp panel_assigns(%Panel{type: :custom, options: options}, _assigns), do: options
+  defp panel_assigns(%Panel{type: :custom, options: options}, _ice_servers), do: options
 
-  defp panel_assigns(%Panel{type: :drive} = panel, _assigns), do: [drive: panel]
+  defp panel_assigns(%Panel{type: :drive} = panel, _ice_servers), do: [drive: panel]
 
-  defp panel_assigns(%Panel{type: :event_stream, filter: filter}, _assigns),
+  defp panel_assigns(%Panel{type: :event_stream, filter: filter}, _ice_servers),
     do: [filter: filter]
 
-  defp panel_assigns(%Panel{type: :joints, joints: joints}, _assigns), do: [only: joints]
+  defp panel_assigns(%Panel{type: :joints, joints: joints}, _ice_servers), do: [only: joints]
 
-  defp panel_assigns(%Panel{type: :parameters, groups: groups}, _assigns),
+  defp panel_assigns(%Panel{type: :parameters, groups: groups}, _ice_servers),
     do: [only: groups]
 
-  defp panel_assigns(%Panel{}, _assigns), do: []
+  defp panel_assigns(%Panel{}, _ice_servers), do: []
 
   defp main_panels(panels), do: Enum.filter(panels, &(&1.region == :main))
   defp side_panels(panels), do: Enum.filter(panels, &(&1.region == :side))
@@ -668,12 +665,12 @@ defmodule BB.LiveView.DashboardLive do
     |> List.last()
   end
 
-  defp schedule_joint_state_flush(%{assigns: %{joint_state_flush_scheduled: true}} = socket),
+  defp schedule_joint_state_flush(%{private: %{bb_joint_flush_scheduled?: true}} = socket),
     do: socket
 
   defp schedule_joint_state_flush(socket) do
     Process.send_after(self(), :flush_joint_state, @joint_state_throttle_ms)
-    assign(socket, :joint_state_flush_scheduled, true)
+    put_private(socket, :bb_joint_flush_scheduled?, true)
   end
 
   defp subscribe_to_robot(robot_module) do

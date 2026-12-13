@@ -30,7 +30,8 @@ from. A robot without one gets two screens:
 
 ## Step 1: Add the extension
 
-The installer has already done this, unless you added `bb_liveview` by hand.
+The installer has already done this, unless you added `bb_liveview` by hand
+or the installer warned that it couldn't.
 
 ```elixir
 defmodule MyRobot do

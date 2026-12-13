@@ -10,6 +10,8 @@ if Code.ensure_loaded?(Igniter) do
     # `bb_liveview.upgrade`.
 
     alias Igniter.Code.{Common, Function}
+    alias Igniter.Code.Keyword, as: CodeKeyword
+    alias Igniter.Code.List, as: CodeList
     alias Igniter.Project.Module, as: ProjectModule
 
     @extension BB.LiveView.Dashboard
@@ -24,21 +26,21 @@ if Code.ensure_loaded?(Igniter) do
     `"publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}"`, put at
     the top of Operate's side region.
 
-    Leaves a robot that already has a `dashboard` section as it is
-    (`:declared`). Warns, with the code to add by hand, when the robot isn't
-    a module of this project or doesn't `use BB` itself (`:skipped`).
+    Leaves a robot that already has a `dashboard` section, in its own body or
+    a fragment, as it is (`:declared`). Warns, with the code to add by hand,
+    when the robot isn't a module of this project, doesn't `use BB` itself,
+    or names its extensions some other way than a list (`:skipped`).
     """
     @spec add_dashboard(Igniter.t(), module(), keyword()) :: {Igniter.t(), outcome()}
     def add_dashboard(igniter, robot, opts \\ []) do
-      case ProjectModule.module_exists(igniter, robot) do
-        {true, igniter} ->
-          igniter
-          |> Spark.Igniter.add_extension(robot, BB, :extensions, @extension)
-          |> add_section(robot, opts)
-
-        {false, igniter} ->
-          {Igniter.add_warning(igniter, manual(robot, opts, "isn't a module in this project")),
-           :skipped}
+      with {true, igniter} <- ProjectModule.module_exists(igniter, robot),
+           :ok <- extensions_editable(igniter, robot) do
+        igniter
+        |> Spark.Igniter.add_extension(robot, BB, :extensions, @extension)
+        |> add_section(robot, opts)
+      else
+        {false, igniter} -> skip(igniter, robot, opts, "isn't a module in this project")
+        {:error, reason} -> skip(igniter, robot, opts, reason)
       end
     end
 
@@ -70,31 +72,62 @@ if Code.ensure_loaded?(Igniter) do
       """
     end
 
-    defp add_section(igniter, robot, opts) do
-      case Spark.Igniter.has_extension(igniter, robot, BB, :extensions, @extension) do
-        {igniter, true} ->
-          if declares_dashboard?(igniter, robot) do
-            {igniter, :declared}
-          else
-            {write_section(igniter, robot, opts), :added}
+    # `Spark.Igniter.add_extension/6` can only add to a literal list, and
+    # raises on anything else, such as `extensions: @extensions`.
+    defp extensions_editable(igniter, robot) do
+      {:ok, {_igniter, _source, zipper}} = ProjectModule.find_module(igniter, robot)
+
+      case Igniter.Code.Module.move_to_use(module_body(zipper), BB) do
+        {:ok, use} -> use_options_editable(use)
+        :error -> {:error, "doesn't `use BB` itself"}
+      end
+    end
+
+    defp use_options_editable(use) do
+      case Function.move_to_nth_argument(use, 1) do
+        {:ok, options} ->
+          cond do
+            not CodeList.list?(options) -> {:error, "names its `use BB` options some other way"}
+            extensions_list?(options) -> :ok
+            true -> {:error, "names its extensions some other way than a list"}
           end
 
-        {igniter, false} ->
-          {Igniter.add_warning(igniter, manual(robot, opts, "doesn't `use BB` itself")), :skipped}
+        :error ->
+          :ok
       end
+    end
+
+    defp extensions_list?(options) do
+      case CodeKeyword.get_key(options, :extensions) do
+        {:ok, extensions} -> CodeList.list?(extensions)
+        :error -> true
+      end
+    end
+
+    defp module_body(zipper) do
+      case Common.move_to_do_block(zipper) do
+        {:ok, body} -> body
+        :error -> zipper
+      end
+    end
+
+    defp add_section(igniter, robot, opts) do
+      if declares_dashboard?(igniter, robot),
+        do: {igniter, :declared},
+        else: {write_section(igniter, robot, opts), :added}
     end
 
     defp declares_dashboard?(igniter, robot) do
-      {:ok, {_igniter, _source, zipper}} = ProjectModule.find_module(igniter, robot)
-
-      with {:ok, body} <- Common.move_to_do_block(zipper),
-           {:ok, _dashboard} <-
-             Function.move_to_function_call_in_current_scope(body, :dashboard, 1) do
-        true
-      else
-        _ -> false
-      end
+      match?(
+        {:ok, _igniter, _module, _dashboard},
+        Spark.Igniter.find(igniter, robot, fn _module, body ->
+          Function.move_to_function_call_in_current_scope(body, :dashboard, 1)
+        end)
+      )
     end
+
+    defp skip(igniter, robot, opts, reason),
+      do: {Igniter.add_warning(igniter, manual(robot, opts, reason)), :skipped}
 
     defp write_section(igniter, robot, opts) do
       Spark.Igniter.update_dsl(igniter, robot, [{:section, :dashboard}], nil, fn zipper ->

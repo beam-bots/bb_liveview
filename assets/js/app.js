@@ -4,6 +4,8 @@
 import { Socket } from "phoenix";
 import { LiveSocket } from "phoenix_live_view";
 
+import { trackDevicePixel } from "./pixels/device_pixel";
+
 import { CameraPlayer } from "./hooks/camera_player";
 import { CopyText } from "./hooks/copy_text";
 import { DrivePad } from "./hooks/drive_pad";
@@ -23,6 +25,8 @@ const Hooks = {
   ThemeToggle,
   Visualisation,
 };
+
+trackDevicePixel(window);
 
 const csrfToken = document
   .querySelector("meta[name='csrf-token']")

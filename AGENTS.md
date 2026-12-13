@@ -136,6 +136,7 @@ be watched. `sensor_topic/2` turns a sensor name into `[:sensor | path]` from
 - `sparkline/history.js` - the sparkline's browser-free helpers: trimming the window, and points to draw
 - `hooks/event_histogram.js` - dragging across the event stream's chart, pushed to the server as a window of bars
 - `event_stream/histogram.js` - the chart's browser-free helpers: the bar under the pointer, and the window a drag covers
+- `pixels/device_pixel.js` - publishes one screen pixel as `--bb-device-px`, for CSS that rounds sizes to whole screen pixels on scaled screens
 
 ### Cameras (`lib/bb/live_view/camera.ex`)
 

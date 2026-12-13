@@ -145,7 +145,7 @@ A screen of the dashboard, shown as a tab in the status strip.
 |------|------|---------|------|
 | [`title`](#dashboard-screen-title){: #dashboard-screen-title } | `String.t` |  | The tab's label. Defaults to the name, capitalised. |
 | [`layout`](#dashboard-screen-layout){: #dashboard-screen-layout } | `:split \| :grid` | `:split` | `:split` into `main` and `side` regions, or a `:grid` of panels. |
-| [`columns`](#dashboard-screen-columns){: #dashboard-screen-columns } | `pos_integer` | `4` | How many columns a `:grid` screen has. |
+| [`columns`](#dashboard-screen-columns){: #dashboard-screen-columns } | `pos_integer` |  | How many columns a `:grid` screen has: 4 unless given. Only for `:grid` screens. |
 
 
 ### dashboard.screen.main

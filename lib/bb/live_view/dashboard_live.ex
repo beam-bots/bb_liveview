@@ -345,7 +345,7 @@ defmodule BB.LiveView.DashboardLive do
         class={["bb-screen", "bb-screen-#{@screen.layout}"]}
         data-role="screen"
         data-screen={@screen.name}
-        style={@screen.layout == :grid && "--bb-columns: #{@screen.columns}"}
+        style={@screen.layout == :grid && "--bb-columns: #{Screen.columns(@screen)}"}
       >
         <%= if @screen.layout == :grid do %>
           <.screen_panel

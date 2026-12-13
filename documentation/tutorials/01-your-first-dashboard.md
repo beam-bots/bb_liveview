@@ -151,7 +151,7 @@ dashboard do
 end
 ```
 
-[Customise the Dashboard's Screens](customise-dashboard-layout.html) shows
+[Customise the Dashboard's Screens](../how-to/customise-dashboard-layout.md) shows
 how to change them.
 
 ## Step 4: Interact with the Robot

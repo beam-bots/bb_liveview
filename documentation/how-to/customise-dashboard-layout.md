@@ -16,17 +16,17 @@ each, in the robot module itself.
 ## What you can and can't change
 
 Every dashboard has a status strip across the top — the robot's name, the
-screen tabs, the running commands and the safety pill — and an **Events**
-screen at the end. Neither can be configured, so every Beam Bots dashboard
-behaves the same way when you need to disarm it in a hurry.
+connection status, the screen tabs, the running commands, the safety pill
+and the light/dark toggle — and an **Events** screen at the end. Neither can
+be configured, so every Beam Bots dashboard behaves the same way when you
+need to disarm it in a hurry.
 
 Everything between them is yours. `mix igniter.install bb_liveview` gives
 the robot a `dashboard` section with an Operate and a Tune screen to start
-from. A robot without one gets two screens:
-
-- **Operate** — the 3D view (and a camera tab, if the robot has cameras) with
-  commands and joints beside it.
-- **Tune** — the parameter editor, when the robot has parameters.
+from. A robot without a `dashboard` section gets **Operate** — the 3D view
+(and a camera tab, if the robot has cameras) with commands and joints beside
+it — and, when the robot has parameters, **Tune**, with the parameter
+editor.
 
 ## Step 1: Add the extension
 
@@ -42,13 +42,16 @@ end
 ```
 
 If you use `mix format`, add `:bb_liveview` to `import_deps` in
-`.formatter.exs` so the DSL formats without parentheses.
+`.formatter.exs` so the DSL formats without parentheses. A panel with no
+arguments still needs them, as in `visualisation()`, or Elixir reads it as a
+variable.
 
 ## Step 2: Declare a split screen
 
-A split screen has a `main` region and a `side` region. The panels in `main`
-share one large view, with a tab for each; the panels in `side` stack beside
-it.
+A split screen has a `main` region and a `side` region. A single panel in
+`main` fills it; with several, a row of tabs at the top of `main` picks
+which one is shown, each labelled with its panel's title. The panels in `side` stack beside it, and
+scroll when they don't fit.
 
 ```elixir
 dashboard do
@@ -66,13 +69,37 @@ dashboard do
 end
 ```
 
-Declaring any screen replaces the defaults, so list every screen you want.
-The screens appear in the order you declare them, with **Events** after them.
+Either region can be left out, and the other then takes the full width.
 
-## Step 3: Declare a grid screen
+## Step 3: Add another screen
 
-A grid screen lays its panels out in `columns` columns. Each panel takes
-`span: {columns, rows}` cells, `{1, 1}` by default.
+Each `screen` is another tab. Declaring any screen replaces the defaults, so
+list every screen you want; they appear in the order you declare them, with
+**Events** after them.
+
+```elixir
+dashboard do
+  screen :operate do
+    # ... as above ...
+  end
+
+  screen :tune do
+    main do
+      parameters()
+    end
+  end
+end
+```
+
+A screen's tab is labelled with its name in words — `:kitchen_sink` is
+"Kitchen sink" — unless you give it a `title`. `:events` is taken by the
+Events screen.
+
+## Step 4: Declare a grid screen
+
+A grid screen lays its panels out in `columns` columns, 4 unless you say
+otherwise. Each panel takes `span: {columns, rows}` cells, `{1, 1}` by
+default.
 
 ```elixir
 screen :monitor do
@@ -81,13 +108,19 @@ screen :monitor do
   columns 4
 
   camera :head_camera, span: {2, 2}
-  event_stream filter: [:command], title: "Commands"
-  parameters [[:motion, :limits]]
+  event_stream filter: [:command], span: {2, 1}, title: "Commands"
+  parameters [[:motion, :limits]], span: {2, 1}
 end
 ```
 
 Grid panels go straight in the screen; `main` and `side` are only for split
 screens.
+
+Panels fill the grid in the order you declare them, left to right and row by
+row. One too wide for what's left of a row starts the next row and leaves a
+gap, so choose spans that add up to `columns` across each row. Rows grow to
+fit their tallest panel and stretch to fill the screen; a screen with more
+than fits the window scrolls.
 
 ## The panels
 
@@ -95,19 +128,17 @@ screens.
 |---|---|---|
 | `visualisation()` | — | The 3D view |
 | `camera` | a camera sensor's name, or none for every camera | Live camera preview |
-| `commands` | command names, default all | Commands with their arguments, Run and Cancel |
-| `joints` | joint names, default every movable joint | Joint position sliders |
+| `commands` | command names, default all | Commands by category, with their arguments, Run and Cancel |
+| `joints` | joint names, in the order to show them, default every movable joint | Joint position sliders |
 | `parameters` | groups, default all — an atom for a top-level group or bridge, a list for a nested group | The parameter editor |
 | `drive` | `publish:` and `stop:` functions, and optionally `rate:`, `throttle_scale:` and `turn_scale:` | Hold-to-drive; see `BB.LiveView.Drive` |
-| `event_stream` | `filter:` path prefixes | Live PubSub messages |
+| `event_stream` | `filter:`, the topics to show, each the first part of a path: `:sensor`, `:command`, `:param` or `:state_machine` | Live PubSub messages |
 | `panel` | a panel module, or `{module, options}` | A sensor's readings, or your own panel; see below |
 
-Every panel takes `title:` and `span:`.
+Every panel takes `title:`, and on a grid screen `span:`. The
+[DSL reference](../dsls/DSL-BB.LiveView.Dashboard.md) has every option.
 
-Compiling the robot fails if a panel names a joint, command, sensor or
-parameter group the robot doesn't have, with the screen it is on.
-
-## Step 4: Show a sensor's readings
+## Step 5: Show a sensor's readings
 
 `panel` takes a panel module and its options. `bb_liveview` has one for
 each of `bb`'s standard sensor messages; give it the sensor to watch.
@@ -138,7 +169,7 @@ they start empty when the page loads.
 Compiling the robot fails if `sensor` names a sensor the robot doesn't have,
 or if a panel is given an option it doesn't take.
 
-## Step 5: Write your own panel
+## Step 6: Write your own panel
 
 A panel is a LiveComponent that does `use BB.LiveView.Panel`. It's given
 `id`, `title`, `robot_module` and its options as assigns, and draws itself
@@ -196,11 +227,30 @@ def update(assigns, socket), do: BB.LiveView.Panel.update(__MODULE__, assigns, s
 `BB.LiveView.Panel` has the rest: watching other topics with `topics/1`,
 and the building blocks `use BB.LiveView.Panel` imports.
 
-The dashboard only renders the screen on view — and on a split screen only
-the main panel whose tab is selected — so a panel is mounted afresh each time
-it comes into view, with no history of what it missed.
+The dashboard only renders the screen on view, and on a split screen only
+the `main` panel whose tab is selected. A panel is mounted afresh each time
+it comes into view, with no history of what it missed. The exception is a
+`camera` panel in `main`, which stays mounted but hidden while another tab
+on the same screen is shown.
+
+## On narrow windows
+
+At 1024 pixels wide or narrower, every screen becomes one column. A split
+screen puts `side` under `main`; a grid screen makes every panel full width,
+keeping its row span. Check a screen at the width it will be used at, especially a grid
+whose spans you've arranged side by side.
 
 ## Linking to a screen
 
 Each screen has its own URL: `?screen=monitor` opens the dashboard on the
-**monitor** screen.
+**monitor** screen. It is matched against the screen's name, not its title,
+and an unknown name opens the first screen.
+
+## When the robot doesn't compile
+
+Compiling the robot checks every screen: that it can be laid out as
+written, and that each panel names joints, commands, sensors and parameter
+groups the robot has. The error names the screen. Only the first problem is
+reported, so fix it and compile again.
+[Dashboard Screens and Layout](../reference/dashboard-screens.md#compile-errors)
+lists every check.

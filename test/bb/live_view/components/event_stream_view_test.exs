@@ -287,6 +287,8 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
 
     test "counts every message for the rate, debounced or not", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock, %{"debounce_window_ms" => @longer_than_any_test})
+      deliver(view, [:sensor, :battery], battery())
+      advance(clock, 1000)
 
       for _ <- 1..10 do
         deliver(view, [:sensor, :battery], battery())
@@ -301,9 +303,16 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
 
     test "rounds a rate just under ten up to a whole number", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock, %{"debounce_window_ms" => @longer_than_any_test})
+      deliver(view, [:sensor, :battery], battery())
 
-      for _ <- 1..20, do: deliver(view, [:sensor, :battery], battery())
-      advance(clock, 2010)
+      for second <- 1..30 do
+        advance(clock, 1000)
+
+        for _ <- 1..if(second == 30, do: 9, else: 10),
+            do: deliver(view, [:sensor, :battery], battery())
+      end
+
+      advance(clock, 1000)
       refresh(view)
 
       assert text(view, "[data-topic='sensor.battery'] .bb-event-col-rate") == "10/s"
@@ -427,6 +436,7 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
       advance(clock, 1000)
       deliver(view, [:sensor, :battery], battery())
       deliver(view, [:sensor, :battery], battery())
+      advance(clock, 1000)
       refresh(view)
 
       totals = bar_totals(view)
@@ -435,10 +445,25 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
       assert text(view, "[data-role=histogram-caption]") == "1 msg/s now · 3 in the last minute"
     end
 
+    test "leaves out the second still in progress", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+      advance(clock, 500)
+      deliver(view, [:sensor, :battery], battery())
+      refresh(view)
+
+      assert Enum.sum(bar_totals(view)) == 0
+
+      advance(clock, 500)
+      refresh(view)
+
+      assert List.last(bar_totals(view)) == 1
+    end
+
     test "counts every message, debounced or not", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock, %{"debounce_window_ms" => @longer_than_any_test})
 
       for _ <- 1..10, do: deliver(view, [:sensor, :battery], battery())
+      advance(clock, 1000)
       flush(view)
 
       assert count(view) == "1 message"
@@ -448,6 +473,8 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
     test "stacks by message type, or by topic", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock)
       deliver_mixture(view)
+      advance(clock, 1000)
+      refresh(view)
 
       assert texts(view, "[data-role=histogram-legend]") == [
                "Sensor.BatteryState",
@@ -468,6 +495,8 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
     test "counts only what the filters show", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock)
       deliver_mixture(view)
+      advance(clock, 1000)
+      refresh(view)
 
       click_facet(view, "type", "Sensor.JointState", "hide")
 
@@ -483,10 +512,10 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
       deliver(view, [:sensor, :right_wheel], joints())
       flush(view)
 
-      select_window(view, 49, 49)
+      select_window(view, 50, 50)
 
       assert text(view, "[data-role=toggle-pause]") == "Resume"
-      assert text(view, "[data-role=selection-text]") == "−11 s to −10 s · 1 msg"
+      assert text(view, "[data-role=selection-text]") == "−10 s to −9 s · 1 msg"
       assert texts(view, "[data-role=event-row] .bb-event-path") == ["sensor.battery"]
       assert count(view) == "1 message"
 
@@ -497,6 +526,7 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
     test "dragging back across the chart selects the same window", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock)
       deliver(view, [:sensor, :battery], battery())
+      advance(clock, 1000)
       flush(view)
 
       select_window(view, 59, 50)
@@ -528,6 +558,7 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
     deliver(view, [:sensor, :battery], battery())
     advance(clock, 1000)
     deliver(view, [:sensor, :battery], battery())
+    advance(clock, 1000)
     refresh(view)
 
     heights =

@@ -127,6 +127,93 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
     end
   end
 
+  describe "the robot's dashboard" do
+    test "adds the extension to the robot" do
+      phx_with_robot()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_has_patch("lib/test/robot.ex", """
+      + |  use BB, extensions: [BB.LiveView.Dashboard]
+      """)
+    end
+
+    test "declares Operate and Tune, with no drive panel" do
+      phx_with_robot()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_has_patch("lib/test/robot.ex", """
+      + |  dashboard do
+      + |    screen :operate do
+      + |      main do
+      + |        visualisation()
+      + |        camera()
+      + |      end
+      + |
+      + |      side do
+      + |        commands()
+      + |        joints()
+      + |      end
+      + |    end
+      + |
+      + |    screen :tune do
+      + |      main do
+      + |        parameters()
+      + |      end
+      + |    end
+      + |  end
+      """)
+      |> assert_has_notice(&(&1 =~ "`drive` panel"))
+    end
+
+    test "changes the robot no further when run a second time" do
+      phx_with_robot()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> apply_igniter!()
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged("lib/test/robot.ex")
+    end
+
+    test "leaves a robot's own dashboard as it is" do
+      robot = """
+      defmodule Test.Robot do
+        use BB, extensions: [BB.LiveView.Dashboard]
+
+        dashboard do
+          screen :mine do
+            main do
+              joints()
+            end
+          end
+        end
+      end
+      """
+
+      test_project(files: Map.put(@phx_files, "lib/test/robot.ex", robot))
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged("lib/test/robot.ex")
+    end
+
+    test "warns, and still mounts the dashboard, when the robot isn't in the project" do
+      test_project(files: @phx_files)
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_has_warning(&(&1 =~ "Test.Robot, which isn't a module in this project"))
+      |> assert_has_patch("lib/test_web/router.ex", """
+      + |    bb_dashboard("/", robot: Test.Robot)
+      """)
+    end
+
+    test "warns when the robot doesn't use BB itself" do
+      robot = """
+      defmodule Test.Robot do
+        use Test.RobotBase
+      end
+      """
+
+      test_project(files: Map.put(@phx_files, "lib/test/robot.ex", robot))
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged("lib/test/robot.ex")
+      |> assert_has_warning(&(&1 =~ "doesn't `use BB` itself"))
+    end
+  end
+
   describe "non-Phoenix project" do
     test "prints a manual mount snippet when user declines bootstrap" do
       with_mix_shell_response(false, fn ->

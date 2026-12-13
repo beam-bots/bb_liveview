@@ -36,6 +36,8 @@ The installer:
 
 - adds `bb_liveview` to your dependencies and its formatter rules to
   `.formatter.exs`
+- gives your robot a `dashboard` section declaring its screens, which you
+  can change later
 - mounts the dashboard in your router at `/robot`, in a scope that uses the
   `:browser` pipeline
 - adds a `Plug.Static` to your endpoint that serves the dashboard's
@@ -119,10 +121,38 @@ It is on every screen, so arming and disarming are always one click away.
 
 Below it are the screens:
 
-- **Operate** - the 3D view (with a tab for each camera, if the robot has
-  any) beside the commands and the joint sliders
-- **Tune** - the parameter editor, if the robot has parameters
+- **Operate** - the 3D view and a camera tab beside the commands and the
+  joint sliders
+- **Tune** - the parameter editor
 - **Events** - every PubSub message the robot publishes
+
+Operate and Tune come from the `dashboard` section the installer added to
+your robot:
+
+```elixir
+dashboard do
+  screen :operate do
+    main do
+      visualisation()
+      camera()
+    end
+
+    side do
+      commands()
+      joints()
+    end
+  end
+
+  screen :tune do
+    main do
+      parameters()
+    end
+  end
+end
+```
+
+[Customise the Dashboard's Screens](customise-dashboard-layout.html) shows
+how to change them.
 
 ## Step 4: Interact with the Robot
 

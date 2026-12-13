@@ -24,5 +24,7 @@ jobs:
       enable-docs-deploy: true
       enable-npm-test: true
       enable-release: true
+      enable-spark-cheat-sheets: true
+      enable-spark-formatter: true
     secrets:
       HEX_API_KEY: ${{ secrets.HEX_API_KEY }}

@@ -57,10 +57,12 @@ defmodule BB.LiveView.Router do
   @doc """
   Defines routes for mounting the BB Dashboard at the given path.
 
-  See the module documentation for usage examples.
+  See the module documentation for usage examples. Raises when the router
+  compiles if given an option not listed there.
   """
   defmacro bb_dashboard(path, opts) do
     quote bind_quoted: binding() do
+      BB.LiveView.Router.validate_options!(opts)
       robot = Keyword.fetch!(opts, :robot)
       ice_servers = Keyword.get(opts, :ice_servers, [])
 
@@ -86,5 +88,27 @@ defmodule BB.LiveView.Router do
         end
       end
     end
+  end
+
+  @doc false
+  @spec validate_options!(keyword()) :: :ok
+  def validate_options!(opts) do
+    Enum.each(opts, fn {key, _value} -> validate_option!(key) end)
+  end
+
+  defp validate_option!(key) when key in [:robot, :ice_servers], do: :ok
+
+  defp validate_option!(:drive) do
+    raise ArgumentError, """
+    bb_dashboard no longer takes `:drive`. Add a `drive` panel with the same
+    options to the robot's `dashboard` section instead, or run
+    `mix igniter.upgrade bb_liveview` to move it there; see `BB.LiveView.Drive`.
+    """
+  end
+
+  defp validate_option!(key) do
+    raise ArgumentError,
+          "bb_dashboard got an unknown option `#{inspect(key)}`; " <>
+            "it takes `:robot` and `:ice_servers`"
   end
 end

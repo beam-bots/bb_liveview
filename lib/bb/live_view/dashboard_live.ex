@@ -583,7 +583,7 @@ defmodule BB.LiveView.DashboardLive do
 
   defp default_title(%Panel{type: :camera, camera: camera})
        when is_atom(camera) and not is_nil(camera),
-       do: Atom.to_string(camera)
+       do: Camera.label(%{name: camera})
 
   defp default_title(%Panel{type: :custom, component: component}),
     do: component |> Module.split() |> List.last()

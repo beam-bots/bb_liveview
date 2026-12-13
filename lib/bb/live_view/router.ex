@@ -58,11 +58,12 @@ defmodule BB.LiveView.Router do
   Defines routes for mounting the BB Dashboard at the given path.
 
   See the module documentation for usage examples. Raises when the router
-  compiles if given an option not listed there.
+  compiles if given an option not listed there, except `:drive`, which
+  `bb_dashboard` took before 0.7.0: that is warned about and ignored.
   """
   defmacro bb_dashboard(path, opts) do
     quote bind_quoted: binding() do
-      BB.LiveView.Router.validate_options!(opts)
+      BB.LiveView.Router.validate_options!(opts, __ENV__)
       robot = Keyword.fetch!(opts, :robot)
       ice_servers = Keyword.get(opts, :ice_servers, [])
 
@@ -91,22 +92,27 @@ defmodule BB.LiveView.Router do
   end
 
   @doc false
-  @spec validate_options!(keyword()) :: :ok
-  def validate_options!(opts) do
-    Enum.each(opts, fn {key, _value} -> validate_option!(key) end)
+  @spec validate_options!(keyword(), Macro.Env.t()) :: :ok
+  def validate_options!(opts, env) do
+    Enum.each(opts, fn {key, _value} -> validate_option!(key, env) end)
   end
 
-  defp validate_option!(key) when key in [:robot, :ice_servers], do: :ok
+  defp validate_option!(key, _env) when key in [:robot, :ice_servers], do: :ok
 
-  defp validate_option!(:drive) do
-    raise ArgumentError, """
-    bb_dashboard no longer takes `:drive`. Add a `drive` panel with the same
-    options to the robot's `dashboard` section instead, or run
-    `mix igniter.upgrade bb_liveview` to move it there; see `BB.LiveView.Drive`.
-    """
+  # A warning, not an error: `mix igniter.upgrade` compiles the project
+  # before it runs the upgrader that moves `drive:` out of the router.
+  defp validate_option!(:drive, env) do
+    IO.warn(
+      """
+      bb_dashboard no longer takes `:drive`, and ignores it. Add a `drive` panel
+      with the same options to the robot's `dashboard` section instead, or run
+      `mix igniter.upgrade bb_liveview` to move it there; see `BB.LiveView.Drive`.
+      """,
+      env
+    )
   end
 
-  defp validate_option!(key) do
+  defp validate_option!(key, _env) do
     raise ArgumentError,
           "bb_dashboard got an unknown option `#{inspect(key)}`; " <>
             "it takes `:robot` and `:ice_servers`"

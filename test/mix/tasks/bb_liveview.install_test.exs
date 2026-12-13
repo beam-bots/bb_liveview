@@ -212,6 +212,52 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
       |> assert_unchanged("lib/test/robot.ex")
       |> assert_has_warning(&(&1 =~ "doesn't `use BB` itself"))
     end
+
+    test "warns when the robot's extensions aren't a list" do
+      robot = """
+      defmodule Test.Robot do
+        @extensions [BB.LiveView.Dashboard]
+        use BB, extensions: @extensions
+      end
+      """
+
+      test_project(files: Map.put(@phx_files, "lib/test/robot.ex", robot))
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged("lib/test/robot.ex")
+      |> assert_has_warning(&(&1 =~ "names its extensions some other way than a list"))
+    end
+
+    test "leaves a dashboard declared in a fragment as it is" do
+      robot = """
+      defmodule Test.Robot do
+        use BB, extensions: [BB.LiveView.Dashboard], fragments: [Test.Robot.Screens]
+      end
+      """
+
+      fragment = """
+      defmodule Test.Robot.Screens do
+        use Spark.Dsl.Fragment, of: BB, extensions: [BB.LiveView.Dashboard]
+
+        dashboard do
+          screen :mine do
+            main do
+              joints()
+            end
+          end
+        end
+      end
+      """
+
+      test_project(
+        files:
+          Map.merge(@phx_files, %{
+            "lib/test/robot.ex" => robot,
+            "lib/test/robot/screens.ex" => fragment
+          })
+      )
+      |> Igniter.compose_task("bb_liveview.install")
+      |> assert_unchanged(["lib/test/robot.ex", "lib/test/robot/screens.ex"])
+    end
   end
 
   describe "non-Phoenix project" do

@@ -15,8 +15,12 @@ if Code.ensure_loaded?(Igniter) do
     extensions and declares two screens to start from: **Operate**, with the
     3D view and cameras beside commands and joints, and **Tune**, with the
     parameter editor. A robot that already has a `dashboard` section is left
-    as it is. Driving needs functions only you can write, so there is no
-    drive panel; see `BB.LiveView.Drive` to add one.
+    as it is.
+
+    Driving needs functions only you can write, so there is no drive panel
+    unless you ask for one with `--drive`. That adds a `drive` panel beside
+    Operate's commands and generates `{Robot}.Drive`, whose `tick/3` and
+    `stop/1` do nothing until you fill them in; see `BB.LiveView.Drive`.
 
     If the project has no Phoenix router yet, the installer composes the
     minimal set of `phx_install` sub-tasks needed to support a LiveView
@@ -31,12 +35,15 @@ if Code.ensure_loaded?(Igniter) do
     ```bash
     mix igniter.install bb_liveview
     mix igniter.install bb_liveview --path /robot --robot MyApp.Arm
+    mix igniter.install bb_liveview --drive
     ```
 
     ## Options
 
     * `--robot` - The robot module (defaults to `{AppPrefix}.Robot`).
     * `--path` - URL path to mount the dashboard at (default `/`).
+    * `--drive` - Add a `drive` panel and generate a `{Robot}.Drive` module
+      for it to call.
     * `--auto-phoenix` - When Phoenix is missing, install it without prompting.
     """
 
@@ -45,8 +52,32 @@ if Code.ensure_loaded?(Igniter) do
     alias Igniter.Code.{Common, Function}
     alias Igniter.Libs.Phoenix
     alias Igniter.Project.{Formatter, Module}
+    alias Sourceror.Zipper
 
     @bb_assets_path "/__bb_assets__"
+
+    @drive_module_body ~S'''
+    @moduledoc """
+    Drives the robot from the dashboard's `drive` panel.
+
+    While a drive key is held, the panel calls `tick/3` several times a
+    second with a throttle and a turn, each between -1.0 and 1.0, with turn
+    positive to the left. When they are all let go, it calls `stop/1`.
+
+    Ticks come from the browser, so they stop arriving if it hangs or loses
+    its connection, and `stop/1` may then never be called. Have `tick/3`
+    leave the robot moving only for a few ticks' worth, so that it stops by
+    itself when the ticks do. See `BB.LiveView.Drive`.
+    """
+
+    @doc "Moves the robot at `throttle` and `turn`, briefly."
+    @spec tick(module(), float(), float()) :: :ok
+    def tick(_robot, _throttle, _turn), do: :ok
+
+    @doc "Stops the robot."
+    @spec stop(module()) :: :ok
+    def stop(_robot), do: :ok
+    '''
 
     @phoenix_subtasks [
       "phx.install.core",
@@ -68,7 +99,7 @@ if Code.ensure_loaded?(Igniter) do
         # opinionated `phx_install.install` orchestrator. Scoped to
         # dev/test to match the `mix igniter.new` default for `:igniter`.
         adds_deps: [{:phx_install, "~> 0.1", only: [:dev, :test], runtime: false}],
-        schema: [robot: :string, path: :string, auto_phoenix: :boolean],
+        schema: [robot: :string, path: :string, auto_phoenix: :boolean, drive: :boolean],
         aliases: [r: :robot]
       }
     end
@@ -83,7 +114,7 @@ if Code.ensure_loaded?(Igniter) do
       igniter =
         igniter
         |> Formatter.import_dep(:bb_liveview)
-        |> add_dashboard(robot_module)
+        |> add_dashboard(robot_module, Keyword.get(options, :drive, false))
 
       {igniter, router} = Phoenix.select_router(igniter)
 
@@ -99,17 +130,73 @@ if Code.ensure_loaded?(Igniter) do
       end
     end
 
-    defp add_dashboard(igniter, robot_module) do
+    defp add_dashboard(igniter, robot_module, false) do
       case BB.LiveView.Igniter.add_dashboard(igniter, robot_module) do
         {igniter, :added} ->
           Igniter.add_notice(igniter, """
           bb_liveview gave #{inspect(robot_module)} a `dashboard` section to change as you
-          like. To drive the robot from it, write a pair of drive functions and add
-          a `drive` panel to a screen; see `BB.LiveView.Drive`.
+          like. To drive the robot from it, write a pair of drive functions and add a
+          `drive` panel to a screen; see `BB.LiveView.Drive`.
           """)
 
         {igniter, _declared_or_skipped} ->
           igniter
+      end
+    end
+
+    defp add_dashboard(igniter, robot_module, true) do
+      drive_module = Elixir.Module.concat(robot_module, Drive)
+
+      drive =
+        "publish: {#{inspect(drive_module)}, :tick}, stop: {#{inspect(drive_module)}, :stop}"
+
+      igniter = create_drive_module(igniter, drive_module)
+
+      case BB.LiveView.Igniter.add_dashboard(igniter, robot_module, drive: drive) do
+        {igniter, :added} ->
+          Igniter.add_notice(igniter, """
+          bb_liveview gave #{inspect(robot_module)} a `dashboard` section to change as you
+          like, with a `drive` panel that calls #{inspect(drive_module)}. Its functions do
+          nothing yet: fill them in to drive the robot.
+          """)
+
+        {igniter, :declared} ->
+          if declares_drive?(igniter, robot_module),
+            do: igniter,
+            else: Igniter.add_warning(igniter, drive_by_hand(robot_module, drive))
+
+        {igniter, :skipped} ->
+          igniter
+      end
+    end
+
+    defp declares_drive?(igniter, robot_module) do
+      match?(
+        {:ok, _igniter, _module, _drive},
+        Spark.Igniter.find(igniter, robot_module, fn _module, body ->
+          with {:ok, dashboard} <-
+                 Function.move_to_function_call_in_current_scope(body, :dashboard, 1) do
+            dashboard
+            |> Zipper.subtree()
+            |> Common.move_to(&Function.function_call?(&1, :drive))
+          end
+        end)
+      )
+    end
+
+    defp drive_by_hand(robot_module, drive) do
+      """
+      bb_liveview could not add a `drive` panel to #{inspect(robot_module)}, which already
+      has a `dashboard` section. Add this to a screen:
+
+          drive #{drive}
+      """
+    end
+
+    defp create_drive_module(igniter, drive_module) do
+      case Module.module_exists(igniter, drive_module) do
+        {true, igniter} -> igniter
+        {false, igniter} -> Module.create_module(igniter, drive_module, @drive_module_body)
       end
     end
 

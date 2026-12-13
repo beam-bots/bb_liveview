@@ -191,8 +191,15 @@ defmodule BB.LiveView.Camera do
     Application.get_env(:bb_liveview, :camera, @default_implementation)
   end
 
-  @doc "A human-readable name for a camera, including where it is attached."
-  @spec label(camera) :: String.t()
+  @doc """
+  A human-readable name for a camera, including where it is attached when
+  that is known.
+  """
+  @spec label(%{
+          required(:name) => atom,
+          optional(:attached_to) => {:link | :joint, atom} | :robot,
+          optional(atom) => term
+        }) :: String.t()
   def label(%{name: name, attached_to: {kind, where}}),
     do: "#{humanise(name)} (#{kind} #{humanise(where)})"
 

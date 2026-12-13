@@ -174,6 +174,13 @@ defmodule BB.LiveView.DashboardTest do
              } = panel
     end
 
+    test "refuses two screens with the same name" do
+      assert_dsl_error(
+        "screen :s do\n main do\n joints()\n end\n end\n screen :s do\n main do\n commands()\n end\n end",
+        "there is already a screen named `:s`"
+      )
+    end
+
     test "refuses a screen named events" do
       assert_dsl_error("screen :events do\n main do\n joints()\n end\n end", "reserved")
     end

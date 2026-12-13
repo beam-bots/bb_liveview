@@ -270,7 +270,7 @@ defmodule BB.LiveView.Components do
       <.button variant="primary" disabled={true}>Submit</.button>
   """
   attr(:type, :string, default: "button")
-  attr(:variant, :string, default: "outline", values: ~w(primary danger outline))
+  attr(:variant, :string, default: "outline", values: ~w(primary warning danger outline))
   attr(:disabled, :boolean, default: false)
   attr(:class, :string, default: nil)
   attr(:rest, :global)
@@ -297,7 +297,6 @@ defmodule BB.LiveView.Components do
       <.empty_state message="No events yet" />
   """
   attr(:message, :string, required: true)
-  attr(:icon, :string, default: nil)
 
   def empty_state(assigns) do
     ~H"""

@@ -231,15 +231,13 @@
   cursor: not-allowed;
 }
 
-.bb-button-primary,
-.bb-button-success {
+.bb-button-primary {
   border-color: var(--bb-button);
   background: var(--bb-button);
   color: var(--bb-button-ink);
 }
 
-.bb-button-primary:hover:not(:disabled),
-.bb-button-success:hover:not(:disabled) {
+.bb-button-primary:hover:not(:disabled) {
   border-color: var(--bb-accent);
 }
 

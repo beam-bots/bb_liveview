@@ -9868,6 +9868,20 @@ var TransitionSet = class {
   }
 };
 
+// js/pixels/device_pixel.js
+function devicePixel(ratio) {
+  return `${1 / ratio}px`;
+}
+function trackDevicePixel(window2) {
+  const root = window2.document.documentElement;
+  const update = () => {
+    const ratio = window2.devicePixelRatio;
+    root.style.setProperty("--bb-device-px", devicePixel(ratio));
+    window2.matchMedia(`(resolution: ${ratio}dppx)`).addEventListener("change", update, { once: true });
+  };
+  update();
+}
+
 // ../deps/bb_camera_webrtc/assets/player.js
 function createPlayerHook(iceServers = []) {
   return {
@@ -32113,6 +32127,7 @@ var Hooks2 = {
   ThemeToggle,
   Visualisation
 };
+trackDevicePixel(window);
 var csrfToken = document.querySelector("meta[name='csrf-token']")?.getAttribute("content");
 var liveSocket = new LiveSocket("/live", Socket, {
   params: { _csrf_token: csrfToken },

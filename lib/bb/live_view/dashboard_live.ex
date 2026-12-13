@@ -224,17 +224,23 @@ defmodule BB.LiveView.DashboardLive do
     |> noreply()
   end
 
-  # A panel says what it watches each time it is updated. Panels are only
-  # ever rendered from `@panels`, so the id is one `assign_panels/1` can
-  # forget when the panel goes.
+  # A panel says what it watches each time it is updated, by a message that
+  # can arrive after its screen has gone and `show_screen/2` has forgotten
+  # its watch. Only a panel still on screen is watched, or the dashboard
+  # would hand messages to a component that no longer exists, for as long as
+  # the page stays open.
   def handle_info({BB.LiveView.Panel, :watch, id, target, {topics, interval}}, socket) do
     case watches(socket) do
       %{^id => %{target: ^target, topics: ^topics, interval: ^interval}} ->
         {:noreply, socket}
 
       watches ->
-        watch = %{target: target, topics: topics, interval: interval, pending: [], flush: nil}
-        {:noreply, put_watches(socket, Map.put(watches, id, watch))}
+        if id in on_screen(socket.assigns.panels) do
+          watch = %{target: target, topics: topics, interval: interval, pending: [], flush: nil}
+          {:noreply, put_watches(socket, Map.put(watches, id, watch))}
+        else
+          {:noreply, socket}
+        end
     end
   end
 
@@ -529,12 +535,13 @@ defmodule BB.LiveView.DashboardLive do
         %{instance | rendered?: instance.region != :main or instance.id == selected}
       end)
 
-    on_screen =
-      for instance <- instances, instance.rendered? or instance.module == Cameras, do: instance.id
-
     socket
     |> assign(panels: instances, viewport: Map.put(viewport, screen.name, selected))
-    |> put_watches(Map.take(watches(socket), on_screen))
+    |> put_watches(Map.take(watches(socket), on_screen(instances)))
+  end
+
+  defp on_screen(instances) do
+    for instance <- instances, instance.rendered? or instance.module == Cameras, do: instance.id
   end
 
   defp instances(%Screen{name: screen_name} = screen) do

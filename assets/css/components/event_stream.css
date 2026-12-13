@@ -177,6 +177,33 @@
   padding: 0 14px 10px;
   border-bottom: 1.5px solid var(--bb-line);
   margin-bottom: 10px;
+  container-type: inline-size;
+
+  --bb-event-bar-gap: 2px;
+}
+
+/* Bars a whole number of pixels wide, with the chart and its axis shrunk to
+   fit them: shared out across the width, they round to a ragged mix of
+   widths. The server sets `--bb-event-bars`. */
+@supports (width: round(down, 1px, 1px)) {
+  .bb-event-histogram-chart,
+  .bb-event-histogram-axis {
+    --bb-event-bar-width: round(
+      down,
+      (100cqw - (var(--bb-event-bars) - 1) * var(--bb-event-bar-gap)) / var(--bb-event-bars),
+      1px
+    );
+
+    width: calc(
+      var(--bb-event-bars) * var(--bb-event-bar-width) + (var(--bb-event-bars) - 1) *
+        var(--bb-event-bar-gap)
+    );
+  }
+
+  .bb-event-bar {
+    flex: none;
+    width: var(--bb-event-bar-width);
+  }
 }
 
 .bb-event-histogram-header,
@@ -223,7 +250,7 @@
   position: relative;
   display: flex;
   align-items: flex-end;
-  gap: 2px;
+  gap: var(--bb-event-bar-gap);
   height: 112px;
   border-bottom: 1.5px solid var(--bb-line-strong);
   cursor: crosshair;

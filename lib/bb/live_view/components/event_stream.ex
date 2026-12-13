@@ -15,9 +15,15 @@ defmodule BB.LiveView.Components.EventStream do
   - **Stream** - every message, newest first. Consecutive messages on the
     same path within the same second can be grouped into one row.
 
-  Facets on the left narrow both views by source, message type and topic; a
-  search box matches path, type and content. Pausing freezes the view while
-  messages keep arriving, and resuming shows them.
+  Above both, a chart of messages per second over the last minute, stacked
+  by message type or topic. It counts what arrives before the stream's
+  debounce, as the rates do. Dragging across it pauses and narrows the
+  views to that window: the stream to its messages, the topics to those that
+  published in it.
+
+  Facets on the left narrow both views (and the chart) by source, message
+  type and topic; a search box matches path, type and content. Pausing
+  freezes the view while messages keep arriving, and resuming shows them.
 
   The `filter` assign limits the panel to messages whose path starts with one
   of the given atoms; `nil` shows everything.
@@ -36,6 +42,7 @@ defmodule BB.LiveView.Components.EventStream do
   @max_rows 150
   @max_topics 200
   @rate_window_s 30
+  @histogram_s 60
   @active_ms 2000
   @max_string_bytes 200
 
@@ -44,6 +51,19 @@ defmodule BB.LiveView.Components.EventStream do
   @facet_modes %{"hide" => :hide, "only" => :only}
   @no_facet_filters %{source: %{}, type: %{}, topic: %{}}
   @views %{"stream" => :stream, "topics" => :topics}
+  @stack_bys %{"topic" => :topic, "type" => :type}
+  @type_hues %{
+    "Estimator.Odometry" => 215,
+    "Estimator.Pose" => 160,
+    "Parameter.Changed" => 185,
+    "Sensor.BatteryState" => 110,
+    "Sensor.Imu" => 300,
+    "Sensor.JointState" => 140,
+    "Sensor.LaserScan" => 75,
+    "Sensor.PowerState" => 240,
+    "Sensor.Range" => 40,
+    "StateMachine.Transition" => 0
+  }
 
   @impl Phoenix.LiveComponent
   def mount(socket) do
@@ -69,7 +89,9 @@ defmodule BB.LiveView.Components.EventStream do
        group: true,
        query: "",
        facet_filters: @no_facet_filters,
-       expanded: nil
+       expanded: nil,
+       stack_by: :type,
+       selection: nil
      )}
   end
 
@@ -221,6 +243,94 @@ defmodule BB.LiveView.Components.EventStream do
           </aside>
 
           <div class="bb-event-main">
+            <section class="bb-event-histogram" data-role="event-histogram">
+              <div class="bb-event-histogram-header">
+                <h3 class="bb-event-histogram-title">Messages per second</h3>
+                <span class="bb-event-histogram-caption" data-role="histogram-caption">
+                  {@histogram.caption}
+                </span>
+                <span class="bb-event-histogram-stack">Stack by</span>
+                <div class="bb-segmented" role="group" aria-label="Stack by">
+                  <button
+                    :for={{stack_by, label} <- [type: "Type", topic: "Topic"]}
+                    type="button"
+                    class="bb-segment"
+                    data-role="histogram-stack"
+                    aria-pressed={to_string(@stack_by == stack_by)}
+                    phx-click="stack_by"
+                    phx-value-by={stack_by}
+                    phx-target={@myself}
+                  >
+                    {label}
+                  </button>
+                </div>
+              </div>
+              <div
+                id={"#{@id}-histogram"}
+                class="bb-event-histogram-chart"
+                data-role="histogram-chart"
+                data-bars={length(@histogram.bars)}
+                phx-hook="EventHistogram"
+                phx-target={@myself}
+              >
+                <div
+                  :for={bar <- @histogram.bars}
+                  class={["bb-event-bar", not bar.selected? && "bb-event-bar-outside"]}
+                  data-role="histogram-bar"
+                  data-total={bar.total}
+                  title={bar.title}
+                >
+                  <span
+                    :for={segment <- bar.segments}
+                    class="bb-event-bar-segment"
+                    style={"height: #{segment.percent}%; --bb-event-hue: #{hue(segment.category)}"}
+                  >
+                  </span>
+                </div>
+                <div
+                  :if={@histogram.selection}
+                  class="bb-event-histogram-selection"
+                  data-role="histogram-selection"
+                  style={"left: #{@histogram.selection.left}%; width: #{@histogram.selection.width}%"}
+                >
+                </div>
+              </div>
+              <div class="bb-event-histogram-axis">
+                <span>−60 s</span>
+                <span>−45 s</span>
+                <span>−30 s</span>
+                <span>−15 s</span>
+                <span>{if @paused, do: "paused", else: "now"}</span>
+              </div>
+              <div class="bb-event-histogram-footer">
+                <span
+                  :for={category <- @histogram.legend}
+                  class="bb-event-legend-item"
+                  data-role="histogram-legend"
+                >
+                  <.swatch facet={@stack_by} value={category} />
+                  {category}
+                </span>
+                <span class="bb-event-histogram-spacer"></span>
+                <%= if @histogram.selection do %>
+                  <span class="bb-event-histogram-selected" data-role="selection-text">
+                    {@histogram.selection.text}
+                  </span>
+                  <button
+                    type="button"
+                    class="bb-button bb-button-small"
+                    data-role="clear-selection"
+                    phx-click="clear_selection"
+                    phx-target={@myself}
+                  >
+                    Clear selection
+                  </button>
+                <% else %>
+                  <span class="bb-muted">Drag across the chart to inspect a time window</span>
+                <% end %>
+              </div>
+            </section>
+
             <div class="bb-event-toolbar">
               <div class="bb-segmented" role="group" aria-label="View">
                 <button
@@ -310,7 +420,12 @@ defmodule BB.LiveView.Components.EventStream do
                       <span class="bb-event-path">{row.key}</span>
                     </span>
                     <span class="bb-event-type bb-event-col-type">{row.message.short_type}</span>
-                    <span class="bb-event-col-rate">{row.rate}</span>
+                    <span class="bb-event-col-rate">
+                      <span class="bb-event-rate-spark" data-role="rate-spark" aria-hidden="true">
+                        <span :for={height <- row.spark} style={"height: #{height}%"}></span>
+                      </span>
+                      <span class="bb-event-rate">{row.rate}</span>
+                    </span>
                     <span class="bb-event-col-last bb-muted">{row.last}</span>
                     <span class="bb-event-summary bb-event-col-latest">{row.message.summary}</span>
                   </button>
@@ -392,27 +507,47 @@ defmodule BB.LiveView.Components.EventStream do
   def handle_event("toggle_pause", _params, %{assigns: %{paused: true}} = socket) do
     {:noreply,
      socket
-     |> assign(paused: false, frozen: nil, new_count: 0)
+     |> assign(paused: false, frozen: nil, new_count: 0, selection: nil)
      |> schedule_refresh()
      |> derive()}
   end
 
   def handle_event("toggle_pause", _params, socket) do
-    %{messages: messages, topics: topics} = socket.assigns
-
-    {:noreply,
-     assign(socket,
-       paused: true,
-       frozen: %{messages: messages, topics: topics, at: now(socket)}
-     )}
+    {:noreply, pause(socket)}
   end
 
   def handle_event("clear", _params, socket) do
     {:noreply,
      socket
-     |> assign(messages: [], pending: [], topics: %{}, new_count: 0, expanded: nil)
+     |> assign(
+       messages: [],
+       pending: [],
+       topics: %{},
+       new_count: 0,
+       expanded: nil,
+       selection: nil
+     )
      |> clear_frozen()
      |> derive()}
+  end
+
+  def handle_event("stack_by", %{"by" => by}, socket) do
+    {:noreply, socket |> assign(:stack_by, Map.fetch!(@stack_bys, by)) |> derive()}
+  end
+
+  # Bars are numbered from the oldest, and the window is pinned to the moment
+  # the view froze, so a drag keeps selecting the seconds under the pointer.
+  def handle_event("select_window", %{"from" => from, "to" => to}, socket)
+      when is_integer(from) and is_integer(to) do
+    socket = pause(socket)
+    oldest = div(socket.assigns.frozen.at, 1000) - @histogram_s + 1
+    [first, last] = Enum.sort([from, to]) |> Enum.map(&(oldest + clamp_bar(&1)))
+
+    {:noreply, socket |> assign(:selection, {first, last}) |> derive()}
+  end
+
+  def handle_event("clear_selection", _params, socket) do
+    {:noreply, socket |> assign(:selection, nil) |> derive()}
   end
 
   def handle_event("select_view", %{"view" => view}, socket) do
@@ -450,6 +585,15 @@ defmodule BB.LiveView.Components.EventStream do
     {:noreply, socket |> assign(:expanded, expanded) |> derive()}
   end
 
+  defp pause(%{assigns: %{paused: true}} = socket), do: socket
+
+  defp pause(socket) do
+    %{messages: messages, topics: topics} = socket.assigns
+    assign(socket, paused: true, frozen: %{messages: messages, topics: topics, at: now(socket)})
+  end
+
+  defp clamp_bar(bar), do: bar |> max(0) |> min(@histogram_s - 1)
+
   defp clear_frozen(%{assigns: %{frozen: nil}} = socket), do: socket
 
   defp clear_frozen(socket),
@@ -466,9 +610,15 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp swatch(assigns) do
     ~H"""
-    <span class="bb-event-swatch" style={"--bb-event-hue: #{:erlang.phash2(@value, 360)}"}></span>
+    <span class="bb-event-swatch" style={"--bb-event-hue: #{hue(@value)}"}></span>
     """
   end
+
+  # A hash scatters hues unevenly, so a handful of types can all land on one
+  # colour. Spreading the common ones by hand keeps the chart's stacks apart.
+  defp hue("Command." <> _command), do: 265
+  defp hue(value) when is_map_key(@type_hues, value), do: Map.fetch!(@type_hues, value)
+  defp hue(value), do: :erlang.phash2(value, 360)
 
   attr(:message, :map, required: true)
   attr(:note, :any, default: nil)
@@ -603,7 +753,7 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp count_second(buckets, second) do
     buckets
-    |> Map.reject(fn {bucket, _count} -> bucket <= second - @rate_window_s end)
+    |> Map.reject(fn {bucket, _count} -> bucket <= second - @histogram_s end)
     |> Map.put(second, 1)
   end
 
@@ -628,15 +778,21 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp derive(socket) do
     %{messages: messages, topics: topics, at: now} = displayed(socket)
-    %{facet_filters: facet_filters, query: query} = socket.assigns
+    %{facet_filters: facet_filters, query: query, selection: selection} = socket.assigns
     query = query |> String.trim() |> String.downcase()
-    shown = Enum.filter(messages, &shown?(&1, facet_filters, query))
+
+    shown =
+      Enum.filter(messages, &(shown?(&1, facet_filters, query) and in_selection?(&1, selection)))
+
     topic_rows = topic_rows(topics, facet_filters, query, now)
+    histogram = histogram(topic_rows, socket.assigns.stack_by, div(now, 1000), selection)
+    topic_rows = published_in_selection(topic_rows, selection)
     stream_rows = stream_rows(shown, socket.assigns.group)
     rows = if socket.assigns.view == :topics, do: topic_rows, else: stream_rows
 
     assign(socket,
-      facets: facets(messages, facet_filters, query),
+      facets: facets(messages, facet_filters, query, selection),
+      histogram: histogram,
       filtered?: facet_filters != @no_facet_filters or query != "",
       shown_count: length(shown),
       topic_rows: topic_rows,
@@ -650,13 +806,15 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp displayed(%{assigns: %{frozen: frozen}}), do: frozen
 
-  defp facets(messages, facet_filters, query) do
+  defp facets(messages, facet_filters, query, selection) do
     for {facet, label} <- @facets do
       states = Map.fetch!(facet_filters, facet)
 
       counts =
         messages
-        |> Enum.filter(&shown?(&1, facet_filters, query, facet))
+        |> Enum.filter(
+          &(shown?(&1, facet_filters, query, facet) and in_selection?(&1, selection))
+        )
         |> Enum.frequencies_by(&facet_value(&1, facet))
 
       values =
@@ -676,6 +834,9 @@ defmodule BB.LiveView.Components.EventStream do
       facet == skip or passes_facet?(states, facet_value(message, facet))
     end) and (query == "" or String.contains?(message.search, query))
   end
+
+  defp in_selection?(_message, nil), do: true
+  defp in_selection?(message, {first, last}), do: div(message.at, 1000) in first..last
 
   defp facet_value(message, :type), do: message.short_type
   defp facet_value(message, facet), do: Map.fetch!(message, facet)
@@ -697,6 +858,8 @@ defmodule BB.LiveView.Components.EventStream do
         row_key: "topic:" <> key,
         message: format_message(path, message, topic.last_at),
         rate: format_rate(topic, now),
+        spark: rate_spark(topic.buckets, div(now, 1000)),
+        buckets: topic.buckets,
         last: format_age(now - topic.last_at),
         active?: now - topic.last_at < @active_ms
       }
@@ -719,6 +882,101 @@ defmodule BB.LiveView.Components.EventStream do
       rate -> "#{round(rate)}/s"
     end
   end
+
+  defp rate_spark(buckets, now_s) do
+    counts = for second <- (now_s - @rate_window_s + 1)..now_s, do: Map.get(buckets, second, 0)
+    tallest = Enum.max([1 | counts])
+    Enum.map(counts, &(&1 * 100 / tallest))
+  end
+
+  defp published_in_selection(rows, nil), do: rows
+
+  defp published_in_selection(rows, {first, last}) do
+    Enum.filter(rows, fn row ->
+      Enum.any?(row.buckets, fn {second, _count} -> second in first..last end)
+    end)
+  end
+
+  defp histogram(rows, stack_by, now_s, selection) do
+    oldest = now_s - @histogram_s + 1
+
+    counts =
+      for row <- rows,
+          {second, count} <- row.buckets,
+          second >= oldest and second <= now_s,
+          reduce: %{} do
+        counts -> Map.update(counts, {second, category(row, stack_by)}, count, &(&1 + count))
+      end
+
+    categories =
+      counts
+      |> Map.keys()
+      |> Enum.map(fn {_second, category} -> category end)
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    totals =
+      Enum.reduce(counts, %{}, fn {{second, _category}, count}, totals ->
+        Map.update(totals, second, count, &(&1 + count))
+      end)
+
+    tallest = totals |> Map.values() |> Enum.max(fn -> 0 end) |> max(1)
+    total = totals |> Map.values() |> Enum.sum()
+
+    recent =
+      for {second, count} <- totals, second > now_s - 5, reduce: 0, do: (sum -> sum + count)
+
+    %{
+      caption: "#{round(recent / 5)} msg/s now · #{total} in the last minute",
+      legend: Enum.take(categories, 12),
+      selection: selection_box(selection, oldest, totals),
+      bars:
+        for second <- oldest..now_s do
+          bar_total = Map.get(totals, second, 0)
+
+          %{
+            total: bar_total,
+            title: "#{bar_age(now_s - second)} · #{bar_total} msg",
+            selected?: selected?(second, selection),
+            segments:
+              for category <- categories,
+                  count = Map.get(counts, {second, category}, 0),
+                  count > 0 do
+                %{category: category, percent: count * 100 / tallest}
+              end
+          }
+        end
+    }
+  end
+
+  defp category(row, :type), do: row.message.short_type
+  defp category(row, :topic), do: row.key
+
+  defp bar_age(0), do: "now"
+  defp bar_age(seconds), do: "#{seconds} s ago"
+
+  defp selected?(_second, nil), do: true
+  defp selected?(second, {first, last}), do: second in first..last
+
+  defp selection_box(nil, _oldest, _totals), do: nil
+
+  defp selection_box({first, last}, oldest, totals) do
+    count = for {second, n} <- totals, second in first..last, reduce: 0, do: (sum -> sum + n)
+
+    %{
+      left: (first - oldest) * 100 / @histogram_s,
+      width: (last - first + 1) * 100 / @histogram_s,
+      text: "#{selection_age(oldest, first, last)} · #{count} msg"
+    }
+  end
+
+  defp selection_age(oldest, first, last) do
+    newest = oldest + @histogram_s - 1
+    "−#{newest - first + 1} s to #{selection_end(newest - last)}"
+  end
+
+  defp selection_end(0), do: "now"
+  defp selection_end(seconds), do: "−#{seconds} s"
 
   defp format_age(ms) when ms < 10_000, do: "#{:erlang.float_to_binary(ms / 1000, decimals: 1)} s"
   defp format_age(ms) when ms < 60_000, do: "#{div(ms, 1000)} s"

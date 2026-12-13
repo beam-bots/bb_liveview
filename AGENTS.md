@@ -134,6 +134,8 @@ be watched. `sensor_topic/2` turns a sensor name into `[:sensor | path]` from
 - `visualisation/` - Three.js scene builder and robot model
 - `hooks/sparkline.js` - a sparkline's history, added to when the server renders a new `data-sample`
 - `sparkline/history.js` - the sparkline's browser-free helpers: trimming the window, and points to draw
+- `hooks/event_histogram.js` - dragging across the event stream's chart, pushed to the server as a window of bars
+- `event_stream/histogram.js` - the chart's browser-free helpers: the bar under the pointer, and the window a drag covers
 
 ### Cameras (`lib/bb/live_view/camera.ex`)
 

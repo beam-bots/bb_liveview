@@ -22,14 +22,14 @@ defmodule BB.LiveView.RouterTest do
       assert response(conn, 404)
     end
 
-    test "refuses `:drive`, saying where it went" do
-      error =
-        assert_raise ArgumentError, fn ->
+    test "warns about `:drive`, saying where it went, and still compiles" do
+      warning =
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
           compile_router(robot: BB.LiveView.TestRobot, drive: [publish: {M, :f}, stop: {M, :g}])
-        end
+        end)
 
-      assert error.message =~ "no longer takes `:drive`"
-      assert error.message =~ "mix igniter.upgrade bb_liveview"
+      assert warning =~ "no longer takes `:drive`"
+      assert warning =~ "mix igniter.upgrade bb_liveview"
     end
 
     test "refuses an option it doesn't know" do

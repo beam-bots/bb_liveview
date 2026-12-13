@@ -3,19 +3,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Command do
-  @moduledoc """
-  LiveComponent for running and cancelling robot commands.
+  @moduledoc false
 
-  Commands are grouped by category. Each category shows how many of its
-  concurrency slots are in use, and each command shows whether it can run —
-  ready, running, waiting on a robot state, or blocked by another command in
-  its category — with one button to run or cancel it. A command that takes
-  arguments opens a form under its row. The outcome of the last command this
-  panel ran sits at the bottom.
+  # LiveComponent for running and cancelling robot commands.
+  #
+  # Commands are grouped by category. Each category shows how many of its
+  # concurrency slots are in use, and each command shows whether it can run —
+  # ready, running, waiting on a robot state, or blocked by another command in
+  # its category — with one button to run or cancel it. A command that takes
+  # arguments opens a form under its row. The outcome of the last command this
+  # panel ran sits at the bottom.
+  #
+  # Pass `only:` a list of command names to show just those; the default is
+  # `:all`.
 
-  Pass `only:` a list of command names to show just those; the default is
-  `:all`.
-  """
   use Phoenix.LiveComponent
 
   alias BB.Dsl.Info, as: DslInfo

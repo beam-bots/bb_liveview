@@ -3,21 +3,22 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Parameters do
-  @moduledoc """
-  LiveComponent for viewing and editing robot parameters.
+  @moduledoc false
 
-  Laid out in three columns:
-  - a tree of parameter groups, built from the parameters' paths, with each
-    bridge's remote parameters as a group of their own, and a search over
-    every group and parameter path;
-  - an editor for the chosen group, with an input suited to each parameter's
-    type;
-  - the parameters changed since the panel mounted, each of which can be
-    reverted, and which can be copied as DSL `param` lines.
+  # LiveComponent for viewing and editing robot parameters.
+  #
+  # Laid out in three columns:
+  # - a tree of parameter groups, built from the parameters' paths, with each
+  #   bridge's remote parameters as a group of their own, and a search over
+  #   every group and parameter path;
+  # - an editor for the chosen group, with an input suited to each parameter's
+  #   type;
+  # - the parameters changed since the panel mounted, each of which can be
+  #   reverted, and which can be copied as DSL `param` lines.
+  #
+  # The `only` assign limits the panel to some groups: `:all`, or a list whose
+  # entries are a top-level group or bridge name, or the path of a nested group.
 
-  The `only` assign limits the panel to some groups: `:all`, or a list whose
-  entries are a top-level group or bridge name, or the path of a nested group.
-  """
   use Phoenix.LiveComponent
 
   alias BB.Dsl.Info, as: DslInfo

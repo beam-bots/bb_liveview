@@ -3,14 +3,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Visualisation do
-  @moduledoc """
-  LiveComponent for 3D robot visualisation using Three.js.
+  @moduledoc false
 
-  Displays an interactive 3D view of the robot with:
-  - Real-time joint position updates
-  - Orbit camera controls (pan, zoom, rotate)
-  - Visual geometry rendering (boxes, cylinders, spheres)
-  """
+  # LiveComponent for 3D robot visualisation using Three.js.
+  #
+  # Displays an interactive 3D view of the robot with:
+  # - Real-time joint position updates
+  # - Orbit camera controls (pan, zoom, rotate)
+  # - Visual geometry rendering (boxes, cylinders, spheres)
+
   use Phoenix.LiveComponent
 
   alias BB.Math.Quaternion

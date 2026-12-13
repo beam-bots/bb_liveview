@@ -3,115 +3,116 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Cameras do
-  @moduledoc """
-  LiveComponent listing the robot's cameras and previewing them over WebRTC.
+  @moduledoc false
 
-  Cameras are discovered from the robot's DSL, so they appear whether or not
-  the robot is running: a camera that is declared but offline is shown as
-  offline rather than omitted, which is the difference between "this robot has
-  no camera" and "this robot's camera isn't working".
+  # LiveComponent listing the robot's cameras and previewing them over WebRTC.
+  #
+  # Cameras are discovered from the robot's DSL, so they appear whether or not
+  # the robot is running: a camera that is declared but offline is shown as
+  # offline rather than omitted, which is the difference between "this robot has
+  # no camera" and "this robot's camera isn't working".
+  #
+  # ## How a preview plays
+  #
+  # Each preview is a `<video>` playing a `BB.LiveView.Camera.watch/3` stream.
+  # The video travels from the robot to the browser over WebRTC; the LiveView
+  # socket carries only the signalling that sets the connection up. This
+  # component runs in the dashboard's process, so the dashboard is the process
+  # that watches. It forwards every message `BB.LiveView.Camera.stream_message?/1`
+  # claims here as `{:stream_message, message}`, and the watch it belongs to
+  # says what it means: signalling is pushed to the camera's `CameraPlayer` hook
+  # as `webrtc_signaling-<video id>`, and an end is handled as below.
+  #
+  # The hook's replies come back as `webrtc_signaling` events, tagged with the
+  # camera and session they belong to.
+  #
+  # ## Sessions
+  #
+  # Every watch is a session, numbered per camera, and the session is part of
+  # the `<video>` element's id. Starting a new one therefore replaces the
+  # element, which destroys the old hook — closing its peer connection — and
+  # mounts a new one for the new stream. Signalling addressed to an old session
+  # has nowhere to go in the browser, and replies from one are dropped here.
+  #
+  # ## When a stream ends
+  #
+  # The camera stopped or restarted, the browser's connection failed, or the
+  # pipeline went down: the stream ends, and a camera that is still on screen is
+  # watched again straight away with a new session. A stream that ended before
+  # it said anything — a camera that can't be streamed right now — is retried
+  # a couple of seconds later instead, so a camera that keeps failing isn't
+  # restarted in a tight loop. So is a watch that fails to start. The retry is
+  # an ordinary `send_update` of `{:retry, camera, session}`, which a test can
+  # send itself.
+  #
+  # ## Annotations
+  #
+  # Estimators nested under a camera publish beneath its topic. Whenever the
+  # set of watched cameras changes, this component watches their topics with
+  # `BB.LiveView.Panel.watch/3`, with no refresh rate, so the dashboard hands
+  # it every message published beneath one of them. One whose payload
+  # `BB.LiveView.Camera.annotation/1` can draw becomes a layer over that
+  # camera's video: one layer per publishing path, labelled with the path's
+  # last element. Each message is pushed to the camera's `CameraPlayer` hook as
+  # `annotation-<video id>`, and replaces the layer whole; a message with no
+  # primitives clears it.
+  #
+  # A layer expires its lifetime after the message's capture time. The browser
+  # can't compare its clock with the BEAM's, so it is sent the time left
+  # (`ttl`, in milliseconds, or `nil` for a layer that doesn't expire) and
+  # counts down from when it hears. A message that has already expired when it
+  # arrives clears the layer: anything older on screen has expired too.
+  #
+  # A message stamped by another node is dropped. Its `monotonic_time` is from
+  # that node's clock, which can't be compared with this one's, so its time
+  # left can't be known - the same reason `bb`'s estimators refuse cross-node
+  # envelopes.
+  #
+  # Each layer gets a toggle under the video while it is on screen, and loses
+  # it when the layer is cleared or expires. The toggles are the browser's
+  # business alone: the hook draws them, remembers which layers the viewer hid
+  # for as long as the page is open - so a layer that comes back, or a camera
+  # watched again, keeps the viewer's choice - and nothing reaches the server.
+  #
+  # ## Opening the dashboard does not switch a camera on
+  #
+  # Watching is what creates demand, and demand is what starts the capture. So
+  # a camera that is merely *running* — its driver alive, nothing capturing — is
+  # not watched until someone asks for it. Opening a dashboard should not spin
+  # up every camera on a robot, wake a laptop's webcam light, or start paying
+  # for frames nobody is looking at.
+  #
+  # A camera that is **already capturing** previews straight away. Watching it
+  # still costs an encoder branch and the bandwidth — what it doesn't cost is
+  # starting a capture that wasn't running. That includes a camera that starts
+  # capturing later for someone else's reasons: the preview appears when the
+  # robot says so.
+  #
+  # ## One camera at a time
+  #
+  # The panel shows a single camera, picked from the cameras named in its
+  # header, because each preview is a live stream and a robot can have several.
+  # A grid view is there for comparing them, and costs exactly what it looks
+  # like it costs.
+  #
+  # A panel given a camera in `only` shows that camera alone, with neither the
+  # picker nor the grid.
+  #
+  # Anything hidden — by switching tab, by choosing another camera, by leaving
+  # the grid — stops being watched. The capture itself is not necessarily
+  # stopped: other viewers may be watching, and that is the camera's decision,
+  # not this component's.
+  #
+  # A preview that was started and then hidden does not come back by itself,
+  # because coming back would silently restart a capture nobody asked for again.
+  # A camera that is *capturing* when you return shows, as it always does.
+  #
+  # What the viewer decides outranks both. Starting a preview shows it even
+  # before the camera reports that it has caught up, and pausing one keeps it
+  # hidden even while the camera carries on capturing for others. That choice
+  # survives every routine refresh of the camera list, and is forgotten only when
+  # the component is pointed at a different robot.
 
-  ## How a preview plays
-
-  Each preview is a `<video>` playing a `BB.LiveView.Camera.watch/3` stream.
-  The video travels from the robot to the browser over WebRTC; the LiveView
-  socket carries only the signalling that sets the connection up. This
-  component runs in the dashboard's process, so the dashboard is the process
-  that watches. It forwards every message `BB.LiveView.Camera.stream_message?/1`
-  claims here as `{:stream_message, message}`, and the watch it belongs to
-  says what it means: signalling is pushed to the camera's `CameraPlayer` hook
-  as `webrtc_signaling-<video id>`, and an end is handled as below.
-
-  The hook's replies come back as `webrtc_signaling` events, tagged with the
-  camera and session they belong to.
-
-  ## Sessions
-
-  Every watch is a session, numbered per camera, and the session is part of
-  the `<video>` element's id. Starting a new one therefore replaces the
-  element, which destroys the old hook — closing its peer connection — and
-  mounts a new one for the new stream. Signalling addressed to an old session
-  has nowhere to go in the browser, and replies from one are dropped here.
-
-  ## When a stream ends
-
-  The camera stopped or restarted, the browser's connection failed, or the
-  pipeline went down: the stream ends, and a camera that is still on screen is
-  watched again straight away with a new session. A stream that ended before
-  it said anything — a camera that can't be streamed right now — is retried
-  a couple of seconds later instead, so a camera that keeps failing isn't
-  restarted in a tight loop. So is a watch that fails to start. The retry is
-  an ordinary `send_update` of `{:retry, camera, session}`, which a test can
-  send itself.
-
-  ## Annotations
-
-  Estimators nested under a camera publish beneath its topic. Whenever the
-  set of watched cameras changes, this component watches their topics with
-  `BB.LiveView.Panel.watch/3`, with no refresh rate, so the dashboard hands
-  it every message published beneath one of them. One whose payload
-  `BB.LiveView.Camera.annotation/1` can draw becomes a layer over that
-  camera's video: one layer per publishing path, labelled with the path's
-  last element. Each message is pushed to the camera's `CameraPlayer` hook as
-  `annotation-<video id>`, and replaces the layer whole; a message with no
-  primitives clears it.
-
-  A layer expires its lifetime after the message's capture time. The browser
-  can't compare its clock with the BEAM's, so it is sent the time left
-  (`ttl`, in milliseconds, or `nil` for a layer that doesn't expire) and
-  counts down from when it hears. A message that has already expired when it
-  arrives clears the layer: anything older on screen has expired too.
-
-  A message stamped by another node is dropped. Its `monotonic_time` is from
-  that node's clock, which can't be compared with this one's, so its time
-  left can't be known - the same reason `bb`'s estimators refuse cross-node
-  envelopes.
-
-  Each layer gets a toggle under the video while it is on screen, and loses
-  it when the layer is cleared or expires. The toggles are the browser's
-  business alone: the hook draws them, remembers which layers the viewer hid
-  for as long as the page is open - so a layer that comes back, or a camera
-  watched again, keeps the viewer's choice - and nothing reaches the server.
-
-  ## Opening the dashboard does not switch a camera on
-
-  Watching is what creates demand, and demand is what starts the capture. So
-  a camera that is merely *running* — its driver alive, nothing capturing — is
-  not watched until someone asks for it. Opening a dashboard should not spin
-  up every camera on a robot, wake a laptop's webcam light, or start paying
-  for frames nobody is looking at.
-
-  A camera that is **already capturing** previews straight away. Watching it
-  still costs an encoder branch and the bandwidth — what it doesn't cost is
-  starting a capture that wasn't running. That includes a camera that starts
-  capturing later for someone else's reasons: the preview appears when the
-  robot says so.
-
-  ## One camera at a time
-
-  The panel shows a single camera, picked from the cameras named in its
-  header, because each preview is a live stream and a robot can have several.
-  A grid view is there for comparing them, and costs exactly what it looks
-  like it costs.
-
-  A panel given a camera in `only` shows that camera alone, with neither the
-  picker nor the grid.
-
-  Anything hidden — by switching tab, by choosing another camera, by leaving
-  the grid — stops being watched. The capture itself is not necessarily
-  stopped: other viewers may be watching, and that is the camera's decision,
-  not this component's.
-
-  A preview that was started and then hidden does not come back by itself,
-  because coming back would silently restart a capture nobody asked for again.
-  A camera that is *capturing* when you return shows, as it always does.
-
-  What the viewer decides outranks both. Starting a preview shows it even
-  before the camera reports that it has caught up, and pausing one keeps it
-  hidden even while the camera carries on capturing for others. That choice
-  survives every routine refresh of the camera list, and is forgotten only when
-  the component is pointed at a different robot.
-  """
   use Phoenix.LiveComponent
 
   alias BB.LiveView.Camera

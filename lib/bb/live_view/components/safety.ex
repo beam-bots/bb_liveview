@@ -3,28 +3,29 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Safety do
-  @moduledoc """
-  The safety pill in the dashboard's status strip: the robot's safety state
-  and the one action that state allows.
+  @moduledoc false
 
-  | State | Shows | Action |
-  |---|---|---|
-  | `:disarmed` | Disarmed | Arm |
-  | `:armed` | Armed | Disarm |
-  | `:disarming` | Disarming | — |
-  | `:error` | Error | Force disarm…, then Confirm |
+  # The safety pill in the dashboard's status strip: the robot's safety state
+  # and the one action that state allows.
+  #
+  # | State | Shows | Action |
+  # |---|---|---|
+  # | `:disarmed` | Disarmed | Arm |
+  # | `:armed` | Armed | Disarm |
+  # | `:disarming` | Disarming | — |
+  # | `:error` | Error | Force disarm…, then Confirm |
+  #
+  # `:error` is latched by a disarm that failed or by a topology supervisor that
+  # gave up; `BB.Safety` doesn't say which, so neither does the pill.
+  #
+  # The state is always read from `BB.Safety.state/1`. A `[:state_machine]`
+  # transition can name an operational state such as `:idle` or `:executing`,
+  # which says nothing about whether the robot is armed, so send this component
+  # `event: :state_changed` on every transition and it re-reads.
+  #
+  # Arming and disarming can take a while — either may run a command, such as
+  # homing — so both run asynchronously and the pill says so meanwhile.
 
-  `:error` is latched by a disarm that failed or by a topology supervisor that
-  gave up; `BB.Safety` doesn't say which, so neither does the pill.
-
-  The state is always read from `BB.Safety.state/1`. A `[:state_machine]`
-  transition can name an operational state such as `:idle` or `:executing`,
-  which says nothing about whether the robot is armed, so send this component
-  `event: :state_changed` on every transition and it re-reads.
-
-  Arming and disarming can take a while — either may run a command, such as
-  homing — so both run asynchronously and the pill says so meanwhile.
-  """
   use Phoenix.LiveComponent
 
   @impl Phoenix.LiveComponent

@@ -3,17 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.RunningCommands do
-  @moduledoc """
-  The running-commands box in the dashboard's status strip: the oldest
-  command still running, how long it has run, how many more there are, and a
-  button to cancel it.
+  @moduledoc false
 
-  It reads `BB.Command.list/1` rather than tracking what this dashboard
-  started, so commands started by automation, another dashboard or IEx can be
-  cancelled too. Send it `event: :commands_changed` on every `[:command]`
-  message and on every state transition — a command pre-empted by another's
-  `cancel:` option publishes nothing when it stops.
-  """
+  # The running-commands box in the dashboard's status strip: the oldest
+  # command still running, how long it has run, how many more there are, and a
+  # button to cancel it.
+  #
+  # It reads `BB.Command.list/1` rather than tracking what this dashboard
+  # started, so commands started by automation, another dashboard or IEx can be
+  # cancelled too. Send it `event: :commands_changed` on every `[:command]`
+  # message and on every state transition — a command pre-empted by another's
+  # `cancel:` option publishes nothing when it stops.
+
   use Phoenix.LiveComponent
 
   @impl Phoenix.LiveComponent

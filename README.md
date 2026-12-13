@@ -142,9 +142,10 @@ The `bb_dashboard/2` macro accepts the following options:
 
 ## Screens
 
-Without configuration the dashboard has an **Operate** screen (the 3D view
-and cameras beside the commands and joints), a **Tune** screen when the robot
-has parameters, and an **Events** screen. Declare your own in the robot:
+Without configuration the dashboard has an **Operate** screen (the 3D view,
+with a camera tab when the robot has cameras, beside the commands and
+joints), a **Tune** screen when the robot has parameters, and an **Events**
+screen. Declare your own in the robot:
 
 ```elixir
 defmodule MyRobot do
@@ -225,8 +226,9 @@ Before 0.7.0 the drive was the `:drive` option of `bb_dashboard`. `mix igniter.u
 ### Cameras
 
 When the robot declares cameras (with [`bb_camera`](https://hex.pm/packages/bb_camera)),
-the Operate screen gains a Camera tab that previews them over WebRTC. Previews
-need the optional `bb_camera_webrtc` package:
+the default Operate screen gains a Camera tab that previews them over WebRTC,
+and a `camera` panel previews them on any screen you declare. Previews need
+the optional `bb_camera_webrtc` package:
 
 ```elixir
 {:bb_camera_webrtc, "~> 0.1"},
@@ -311,6 +313,7 @@ Visit `http://localhost:4000` to see the dashboard with a simulated WidowX-200 s
 
 - [Your First Dashboard](https://hexdocs.pm/bb_liveview/01-your-first-dashboard.html) - getting started tutorial
 - [Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html) - declaring screens and panels
+- [Dashboard Screens and Layout](https://hexdocs.pm/bb_liveview/dashboard-screens.html) - how screens are laid out, and every compile-time check
 - [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html) - camera previews over WebRTC
 - [How the dashboard's assets are served](https://hexdocs.pm/bb_liveview/how-dashboard-assets-are-served.html) - why they're served from the endpoint
 - [`BB.LiveView.Dashboard` DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html) - every screen and panel option

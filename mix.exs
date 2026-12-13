@@ -82,6 +82,7 @@ defmodule BB.LiveView.MixProject do
         Tutorials: ~r/tutorials\//,
         "How-to Guides": ~r/how-to\//,
         Explanation: ~r/topics\//,
+        Reference: ~r/reference\//,
         "DSL Reference": ~r/dsls\//
       ],
       source_ref: "main",

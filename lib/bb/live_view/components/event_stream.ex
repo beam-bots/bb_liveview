@@ -544,7 +544,7 @@ defmodule BB.LiveView.Components.EventStream do
   def handle_event("select_window", %{"from" => from, "to" => to}, socket)
       when is_integer(from) and is_integer(to) do
     socket = pause(socket)
-    oldest = div(socket.assigns.frozen.at, 1000) - @histogram_s + 1
+    oldest = last_whole_second(socket.assigns.frozen.at) - @histogram_s + 1
     [first, last] = Enum.sort([from, to]) |> Enum.map(&(oldest + clamp_bar(&1)))
 
     {:noreply, socket |> assign(:selection, {first, last}) |> derive()}
@@ -737,7 +737,9 @@ defmodule BB.LiveView.Components.EventStream do
   end
 
   # Rates are counted per second of arrival, before debouncing, so they
-  # reflect what the robot publishes rather than what the stream shows.
+  # reflect what the robot publishes rather than what the stream shows. The
+  # second in progress is only part counted, so rates and charts stop at the
+  # last whole one; a bar for it would read low and jump up a tick later.
   defp record_topic(socket, path, message, now) do
     key = format_path(path)
     second = div(now, 1000)
@@ -757,7 +759,7 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp count_second(buckets, second) do
     buckets
-    |> Map.reject(fn {bucket, _count} -> bucket <= second - @histogram_s end)
+    |> Map.reject(fn {bucket, _count} -> bucket < second - @histogram_s end)
     |> Map.put(second, 1)
   end
 
@@ -789,7 +791,7 @@ defmodule BB.LiveView.Components.EventStream do
       Enum.filter(messages, &(shown?(&1, facet_filters, query) and in_selection?(&1, selection)))
 
     topic_rows = topic_rows(topics, facet_filters, query, now)
-    histogram = histogram(topic_rows, socket.assigns.stack_by, div(now, 1000), selection)
+    histogram = histogram(topic_rows, socket.assigns.stack_by, last_whole_second(now), selection)
     topic_rows = published_in_selection(topic_rows, selection)
     stream_rows = stream_rows(shown, socket.assigns.group)
     rows = if socket.assigns.view == :topics, do: topic_rows, else: stream_rows
@@ -862,7 +864,7 @@ defmodule BB.LiveView.Components.EventStream do
         row_key: "topic:" <> key,
         message: format_message(path, message, topic.last_at),
         rate: format_rate(topic, now),
-        spark: rate_spark(topic.buckets, div(now, 1000)),
+        spark: rate_spark(topic.buckets, last_whole_second(now)),
         buckets: topic.buckets,
         last: format_age(now - topic.last_at),
         active?: now - topic.last_at < @active_ms
@@ -871,25 +873,32 @@ defmodule BB.LiveView.Components.EventStream do
     |> Enum.filter(&shown?(&1.message, facet_filters, query))
   end
 
-  defp format_rate(topic, now) do
-    count =
-      topic.buckets
-      |> Enum.filter(fn {second, _count} -> second > div(now, 1000) - @rate_window_s end)
-      |> Enum.map(fn {_second, count} -> count end)
-      |> Enum.sum()
+  defp last_whole_second(now), do: div(now, 1000) - 1
 
-    seconds = ((now - topic.first_at) / 1000) |> max(1) |> min(@rate_window_s)
+  # The second a topic was first seen is only part counted too, so the rate
+  # starts from the one after it.
+  defp format_rate(topic, now) do
+    newest = last_whole_second(now)
+    oldest = max(div(topic.first_at, 1000) + 1, newest - @rate_window_s + 1)
+    format_rate(topic.buckets, oldest, newest)
+  end
+
+  defp format_rate(_buckets, oldest, newest) when oldest > newest, do: "—"
+
+  defp format_rate(buckets, oldest, newest) do
+    count =
+      for second <- oldest..newest, reduce: 0, do: (sum -> sum + Map.get(buckets, second, 0))
 
     # Rounded before choosing a format, so 9.97 is "10/s" rather than "10.0/s".
-    case Float.round(count / seconds, 1) do
+    case Float.round(count / (newest - oldest + 1), 1) do
       rate when rate == 0 -> "—"
       rate when rate < 10 -> "#{:erlang.float_to_binary(rate, decimals: 1)}/s"
       rate -> "#{round(rate)}/s"
     end
   end
 
-  defp rate_spark(buckets, now_s) do
-    counts = for second <- (now_s - @rate_window_s + 1)..now_s, do: Map.get(buckets, second, 0)
+  defp rate_spark(buckets, newest) do
+    counts = for second <- (newest - @rate_window_s + 1)..newest, do: Map.get(buckets, second, 0)
     tallest = Enum.max([1 | counts])
     Enum.map(counts, &(&1 * 100 / tallest))
   end
@@ -902,13 +911,13 @@ defmodule BB.LiveView.Components.EventStream do
     end)
   end
 
-  defp histogram(rows, stack_by, now_s, selection) do
-    oldest = now_s - @histogram_s + 1
+  defp histogram(rows, stack_by, newest, selection) do
+    oldest = newest - @histogram_s + 1
 
     counts =
       for row <- rows,
           {second, count} <- row.buckets,
-          second >= oldest and second <= now_s,
+          second >= oldest and second <= newest,
           reduce: %{} do
         counts -> Map.update(counts, {second, category(row, stack_by)}, count, &(&1 + count))
       end
@@ -929,19 +938,19 @@ defmodule BB.LiveView.Components.EventStream do
     total = totals |> Map.values() |> Enum.sum()
 
     recent =
-      for {second, count} <- totals, second > now_s - 5, reduce: 0, do: (sum -> sum + count)
+      for {second, count} <- totals, second > newest - 5, reduce: 0, do: (sum -> sum + count)
 
     %{
       caption: "#{round(recent / 5)} msg/s now · #{total} in the last minute",
       legend: Enum.take(categories, 12),
       selection: selection_box(selection, oldest, totals),
       bars:
-        for second <- oldest..now_s do
+        for second <- oldest..newest do
           bar_total = Map.get(totals, second, 0)
 
           %{
             total: bar_total,
-            title: "#{bar_age(now_s - second)} · #{bar_total} msg",
+            title: "#{newest + 1 - second} s ago · #{bar_total} msg",
             selected?: selected?(second, selection),
             segments:
               for category <- categories,
@@ -956,9 +965,6 @@ defmodule BB.LiveView.Components.EventStream do
 
   defp category(row, :type), do: row.message.short_type
   defp category(row, :topic), do: row.key
-
-  defp bar_age(0), do: "now"
-  defp bar_age(seconds), do: "#{seconds} s ago"
 
   defp selected?(_second, nil), do: true
   defp selected?(second, {first, last}), do: second in first..last

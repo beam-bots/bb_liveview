@@ -18,7 +18,7 @@ Every dashboard has a status strip across the top: the robot's name, the
 connection status, a tab for each screen, the running commands, the safety
 pill and the light/dark toggle. Below it is the screen whose tab is selected.
 Only that screen is rendered; leaving it removes its panels, and coming back
-mounts them again, with no history of what they missed.
+usually mounts them again, with no history of what they missed.
 
 | Screen | When |
 |---|---|
@@ -169,9 +169,12 @@ Spark's own path and message.
 | A panel module option its `options_schema/0` doesn't allow | the module's name and Spark's message, such as unknown options [:colour] |
 | A missing or mistyped option | Spark's message, such as required :stop option not found |
 
-A panel module's options are checked when the robot compiles only if the
-module can be loaded by then: one from an application compiled after the
-robot, or defined later in the robot's own file, can't be. Its options are
-then checked when the panel is shown, and a panel whose module can't be
+A panel module's options are checked against its `options_schema/0` when
+the robot compiles only if the module can be loaded by then. One in the
+same application, in a file of its own, can: the robot waits for it to
+compile, and compiles again when it changes. One from an application
+compiled after the robot, or defined later in the robot's own file, can't.
+Its `sensor` and the reserved names are still checked, but its schema is
+checked only when the panel is shown, and a panel whose module can't be
 loaded, or whose options don't suit it, shows what is wrong in its frame
 while the rest of the screen works.

@@ -169,69 +169,17 @@ they start empty when the page loads.
 Compiling the robot fails if `sensor` names a sensor the robot doesn't have,
 or if a panel is given an option it doesn't take.
 
-## Step 6: Write your own panel
+## Step 6: Add a panel of your own
 
-A panel is a LiveComponent that does `use BB.LiveView.Panel`. It's given
-`id`, `title`, `robot_module` and its options as assigns, and draws itself
-in the `panel/1` frame that the built-in panels use. Name a `sensor` (or a
-`path`) and `@message` holds the newest message published there.
-
-```elixir
-defmodule MyAppWeb.CellPanel do
-  use BB.LiveView.Panel
-
-  @impl BB.LiveView.Panel
-  def options_schema do
-    BB.LiveView.Panel.sensor_options() ++
-      [warn_below: [type: :float, required: true, doc: "The voltage to warn below."]]
-  end
-
-  @impl Phoenix.LiveComponent
-  def render(assigns) do
-    ~H"""
-    <div>
-      <.panel title={@title} message={@message}>
-        <:cell :let={power} label="Voltage">
-          <.value value={Localize.Unit.new!(power.voltage, "volt")} fractional_digits={2} />
-          <.sparkline id={"#{@id}-voltage"} value={power.voltage} sample={@message.monotonic_time} />
-        </:cell>
-        <:cell :let={power} label="Status">
-          <.badge :if={power.voltage < @warn_below} variant="danger">Low</.badge>
-          <.badge :if={power.voltage >= @warn_below} variant="success">OK</.badge>
-        </:cell>
-      </.panel>
-    </div>
-    """
-  end
-end
-```
+A panel module is a LiveComponent that does `use BB.LiveView.Panel`. Put it
+on a screen like any other panel:
 
 ```elixir
 panel {MyAppWeb.CellPanel, sensor: :motor_bus, warn_below: 11.1}, title: "Cells"
 ```
 
-The `<div>` is there because a LiveComponent's root has to be a plain HTML
-tag. Until the first message arrives the frame says it is waiting, so the
-cells never see `nil`.
-
-A panel that defines its own `update/2` must hand everything it doesn't
-handle itself to `BB.LiveView.Panel.update/3`, including the
-`%{event: {:messages, messages}}` updates that carry its messages:
-
-```elixir
-@impl Phoenix.LiveComponent
-def update(%{event: :reset_peak}, socket), do: {:ok, assign(socket, :peak, nil)}
-def update(assigns, socket), do: BB.LiveView.Panel.update(__MODULE__, assigns, socket)
-```
-
-`BB.LiveView.Panel` has the rest: watching other topics with `topics/1`,
-and the building blocks `use BB.LiveView.Panel` imports.
-
-The dashboard only renders the screen on view, and on a split screen only
-the `main` panel whose tab is selected. A panel is mounted afresh each time
-it comes into view, with no history of what it missed. The exception is a
-`camera` panel in `main`, which stays mounted but hidden while another tab
-on the same screen is shown.
+[How to Write Your Own Panel](write-a-custom-panel.md) shows how to write
+one.
 
 ## On narrow windows
 

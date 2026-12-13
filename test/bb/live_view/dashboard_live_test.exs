@@ -6,6 +6,7 @@ defmodule BB.LiveView.DashboardLiveTest do
   use BB.LiveView.FeatureCase
 
   import Phoenix.ConnTest, only: [get: 2, html_response: 2]
+  import Phoenix.LiveViewTest, only: [has_element?: 2, live: 2, render: 1]
 
   alias BB.LiveView.DashboardRobot
 
@@ -149,5 +150,61 @@ defmodule BB.LiveView.DashboardLiveTest do
       )
       |> assert_has("[data-panel=monitor-custom] [data-role=note]", text: "hello")
     end
+  end
+
+  describe "joint states" do
+    test "every joint's topic reaches the event stream, however fast they come", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/robot?screen=events")
+
+      for joint <- [:j1, :j2, :j3],
+          do: send(view.pid, {:bb, [:sensor, joint], joint_state(joint)})
+
+      render(view)
+
+      Phoenix.LiveView.send_update(view.pid, BB.LiveView.Components.EventStream,
+        id: "events-event_stream",
+        event: :flush
+      )
+
+      for topic <- ["sensor.j1", "sensor.j2", "sensor.j3"] do
+        assert has_element?(view, "[data-topic='#{topic}']")
+      end
+    end
+
+    test "don't render the panels on screen again", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/robot")
+      render(view)
+
+      test = self()
+      handler = {__MODULE__, test}
+
+      :telemetry.attach(
+        handler,
+        [:phoenix, :live_component, :update, :start],
+        fn _event, _measurements, %{component: component, assigns_sockets: assigns_sockets}, _ ->
+          for {assigns, _socket} <- assigns_sockets,
+              do: send(test, {:panel_update, component, assigns})
+        end,
+        nil
+      )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      for joint <- [:j1, :j2, :j3],
+          do: send(view.pid, {:bb, [:sensor, joint], joint_state(joint)})
+
+      render(view)
+
+      refute_received {:panel_update, BB.LiveView.Components.Command, %{title: _}}
+    end
+  end
+
+  defp joint_state(joint) do
+    BB.Message.new!(BB.Message.Sensor.JointState, joint,
+      names: [joint],
+      positions: [0.5],
+      velocities: [],
+      efforts: []
+    )
   end
 end

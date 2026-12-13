@@ -15,6 +15,8 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
     only: [
       assert_push_event: 3,
       element: 2,
+      element: 3,
+      has_element?: 1,
       has_element?: 2,
       live: 2,
       refute_push_event: 4,
@@ -210,6 +212,13 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       end)
 
       :ok
+    end
+
+    test "are titled after their cameras", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/two_camera_robot?screen=watch")
+
+      assert has_element?(element(view, "[data-panel=watch-camera] .bb-panel-title", "Eye"))
+      assert has_element?(element(view, "[data-panel=watch-camera-2] .bb-panel-title", "Tail"))
     end
 
     test "each get the annotations for their own camera", %{conn: conn} do

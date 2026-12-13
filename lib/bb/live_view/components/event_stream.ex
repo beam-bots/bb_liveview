@@ -243,7 +243,11 @@ defmodule BB.LiveView.Components.EventStream do
           </aside>
 
           <div class="bb-event-main">
-            <section class="bb-event-histogram" data-role="event-histogram">
+            <section
+              class="bb-event-histogram"
+              data-role="event-histogram"
+              style={"--bb-event-bars: #{length(@histogram.bars)}"}
+            >
               <div class="bb-event-histogram-header">
                 <h3 class="bb-event-histogram-title">Messages per second</h3>
                 <span class="bb-event-histogram-caption" data-role="histogram-caption">

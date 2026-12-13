@@ -376,6 +376,144 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
     end
   end
 
+  describe "messages per second" do
+    defp bar_totals(view) do
+      view
+      |> render()
+      |> Floki.parse_document!()
+      |> Floki.find("[data-role=histogram-bar]")
+      |> Enum.map(fn bar ->
+        bar |> Floki.attribute("data-total") |> hd() |> String.to_integer()
+      end)
+    end
+
+    defp select_window(view, from, to) do
+      view
+      |> element("[data-role=histogram-chart]")
+      |> render_hook("select_window", %{"from" => from, "to" => to})
+    end
+
+    test "has a bar for each second of the last minute, newest last", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+
+      deliver(view, [:sensor, :battery], battery())
+      advance(clock, 1000)
+      deliver(view, [:sensor, :battery], battery())
+      deliver(view, [:sensor, :battery], battery())
+      refresh(view)
+
+      totals = bar_totals(view)
+      assert length(totals) == 60
+      assert Enum.take(totals, -2) == [1, 2]
+      assert text(view, "[data-role=histogram-caption]") == "1 msg/s now · 3 in the last minute"
+    end
+
+    test "counts every message, debounced or not", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock, %{"debounce_window_ms" => @longer_than_any_test})
+
+      for _ <- 1..10, do: deliver(view, [:sensor, :battery], battery())
+      flush(view)
+
+      assert count(view) == "1 message"
+      assert List.last(bar_totals(view)) == 10
+    end
+
+    test "stacks by message type, or by topic", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+      deliver_mixture(view)
+
+      assert texts(view, "[data-role=histogram-legend]") == [
+               "Sensor.BatteryState",
+               "Sensor.JointState",
+               "StateMachine.Transition"
+             ]
+
+      view |> element("[data-role=histogram-stack][phx-value-by=topic]") |> render_click()
+
+      assert texts(view, "[data-role=histogram-legend]") == [
+               "sensor.battery",
+               "sensor.left_wheel.position",
+               "sensor.right_wheel",
+               "state_machine"
+             ]
+    end
+
+    test "counts only what the filters show", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+      deliver_mixture(view)
+
+      click_facet(view, "type", "Sensor.JointState", "hide")
+
+      assert List.last(bar_totals(view)) == 2
+    end
+
+    test "selecting a window pauses and narrows both views to it", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+
+      deliver(view, [:sensor, :battery], battery())
+      flush(view)
+      advance(clock, 10_000)
+      deliver(view, [:sensor, :right_wheel], joints())
+      flush(view)
+
+      select_window(view, 49, 49)
+
+      assert text(view, "[data-role=toggle-pause]") == "Resume"
+      assert text(view, "[data-role=selection-text]") == "−11 s to −10 s · 1 msg"
+      assert texts(view, "[data-role=event-row] .bb-event-path") == ["sensor.battery"]
+      assert count(view) == "1 message"
+
+      view |> element("[data-role=event-view][phx-value-view=stream]") |> render_click()
+      assert texts(view, "[data-role=event-row] .bb-event-path") == ["sensor.battery"]
+    end
+
+    test "dragging back across the chart selects the same window", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+      deliver(view, [:sensor, :battery], battery())
+      flush(view)
+
+      select_window(view, 59, 50)
+
+      assert text(view, "[data-role=selection-text]") == "−10 s to now · 1 msg"
+    end
+
+    test "clearing the selection stays paused; resuming clears it", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+      deliver_mixture(view)
+
+      select_window(view, 59, 59)
+      view |> element("[data-role=clear-selection]") |> render_click()
+
+      refute has_element?(view, "[data-role=histogram-selection]")
+      assert text(view, "[data-role=toggle-pause]") == "Resume"
+
+      select_window(view, 59, 59)
+      view |> element("[data-role=toggle-pause]") |> render_click()
+
+      refute has_element?(view, "[data-role=histogram-selection]")
+    end
+  end
+
+  test "each topic's rate has a bar for each of the last 30 seconds", %{conn: conn, clock: clock} do
+    view = mount_host(conn, clock)
+
+    deliver(view, [:sensor, :battery], battery())
+    deliver(view, [:sensor, :battery], battery())
+    advance(clock, 1000)
+    deliver(view, [:sensor, :battery], battery())
+    refresh(view)
+
+    heights =
+      view
+      |> render()
+      |> Floki.parse_document!()
+      |> Floki.find("[data-topic='sensor.battery'] [data-role=rate-spark] span")
+      |> Enum.map(fn span -> span |> Floki.attribute("style") |> hd() end)
+
+    assert length(heights) == 30
+    assert Enum.take(heights, -2) == ["height: 100.0%", "height: 50.0%"]
+  end
+
   test "clear empties both views", %{conn: conn, clock: clock} do
     view = mount_host(conn, clock)
     deliver_mixture(view)

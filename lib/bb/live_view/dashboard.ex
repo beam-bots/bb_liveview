@@ -19,7 +19,7 @@ defmodule BB.LiveView.Dashboard do
             end
 
             side do
-              drive()
+              drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
               commands [:home, :stow]
               joints()
             end
@@ -155,12 +155,13 @@ defmodule BB.LiveView.Dashboard do
   @drive %Spark.Dsl.Entity{
     name: :drive,
     describe: """
-    Hold-to-drive with the keyboard or an on-screen pad. Uses the `:drive`
-    option given to `BB.LiveView.Router.bb_dashboard/2`.
+    Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+    on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
     """,
+    examples: ["drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}"],
     target: Panel,
     auto_set_fields: [type: :drive],
-    schema: @common_schema
+    schema: BB.LiveView.Drive.schema() ++ @common_schema
   }
 
   @event_stream %Spark.Dsl.Entity{
@@ -282,8 +283,6 @@ defmodule BB.LiveView.Dashboard do
 
   ## Options
 
-    * `:drive?` - whether the dashboard has a drive configured. Default
-      screens only include a drive panel when it does.
     * `:cameras?` - whether the robot has cameras. Default screens only
       include a camera panel when it does.
     * `:parameters?` - whether the robot has parameters. Default screens
@@ -308,8 +307,10 @@ defmodule BB.LiveView.Dashboard do
 
   @doc """
   The screens of a robot that declares none: **Operate**, with the 3D view
-  and cameras over drive, commands and joints, and **Tune**, with the
-  parameter editor, if the robot has parameters.
+  and cameras over commands and joints, and **Tune**, with the parameter
+  editor, if the robot has parameters. There is no drive panel, since
+  driving needs functions only the robot's own `dashboard` section can
+  name.
 
   Takes the same options as `screens/2`. The robot's own parameters and
   those its components register are only known once it runs, so the caller
@@ -321,14 +322,10 @@ defmodule BB.LiveView.Dashboard do
       [%Panel{type: :visualisation}] ++
         if(opts[:cameras?], do: [%Panel{type: :camera}], else: [])
 
-    side =
-      if(opts[:drive?], do: [%Panel{type: :drive}], else: []) ++
-        [%Panel{type: :commands}, %Panel{type: :joints}]
-
     operate = %Screen{
       name: :operate,
       main: %Region{region: :main, panels: main},
-      side: %Region{region: :side, panels: side}
+      side: %Region{region: :side, panels: [%Panel{type: :commands}, %Panel{type: :joints}]}
     }
 
     tune = %Screen{

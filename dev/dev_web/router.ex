@@ -19,8 +19,6 @@ defmodule DevWeb.Router do
 
   scope "/" do
     pipe_through :browser
-    bb_dashboard "/",
-      robot: Dev.TestRobot,
-      drive: [publish: {Dev.Drive, :tick}, stop: {Dev.Drive, :stop}]
+    bb_dashboard "/", robot: Dev.TestRobot
   end
 end

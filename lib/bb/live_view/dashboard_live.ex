@@ -89,7 +89,6 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:joint_positions, %{})
       |> assign(:latest_joint_message, nil)
       |> assign(:joint_state_flush_scheduled, false)
-      |> assign_new(:drive, fn -> nil end)
       |> assign_new(:ice_servers, fn -> [] end)
       |> put_watches(%{})
 
@@ -118,7 +117,6 @@ defmodule BB.LiveView.DashboardLive do
     screens =
       Dashboard.screens(robot,
         cameras?: Camera.discover(robot) != [],
-        drive?: socket.assigns.drive != nil,
         parameters?: has_parameters?(robot)
       )
 
@@ -420,21 +418,6 @@ defmodule BB.LiveView.DashboardLive do
     """
   end
 
-  defp screen_panel(%{instance: %{panel: %Panel{type: :drive}}, assigns: %{drive: nil}} = assigns) do
-    ~H"""
-    <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
-      <div class="bb-panel-header">
-        <h2 class="bb-panel-title">{@instance.title}</h2>
-      </div>
-      <div class="bb-panel-body">
-        <p class="bb-empty-state-message">
-          Driving needs the <code>:drive</code> option on <code>bb_dashboard</code>.
-        </p>
-      </div>
-    </section>
-    """
-  end
-
   defp screen_panel(assigns) do
     ~H"""
     <section class="bb-panel" style={@style} data-role="panel" data-panel={@instance.id}>
@@ -459,7 +442,7 @@ defmodule BB.LiveView.DashboardLive do
 
   defp panel_assigns(%Panel{type: :custom, options: options}, _assigns), do: options
 
-  defp panel_assigns(%Panel{type: :drive}, assigns), do: [drive: assigns.drive]
+  defp panel_assigns(%Panel{type: :drive} = panel, _assigns), do: [drive: panel]
 
   defp panel_assigns(%Panel{type: :event_stream, filter: filter}, _assigns),
     do: [filter: filter]

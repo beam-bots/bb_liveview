@@ -113,7 +113,7 @@ defmodule Dev.TestRobot do
       end
 
       side do
-        drive()
+        drive(publish: {Dev.Drive, :tick}, stop: {Dev.Drive, :stop})
         commands()
         joints()
       end
@@ -133,7 +133,7 @@ defmodule Dev.TestRobot do
       visualisation(span: {2, 2})
       camera(:head_camera, span: {2, 2})
       commands(span: {2, 1})
-      drive()
+      drive(publish: {Dev.Drive, :tick}, stop: {Dev.Drive, :stop})
       joints([:waist, :shoulder, :elbow])
       panel({Panel.BatteryState, sensor: :battery}, title: "Battery", span: {2, 1})
       panel({Panel.PowerState, sensor: :power_bus}, title: "Power bus", span: {2, 1})

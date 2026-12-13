@@ -17,7 +17,12 @@ defmodule BB.LiveView.Dashboard.Panel do
     :camera,
     :component,
     :filter,
+    :publish,
+    :rate,
+    :stop,
+    :throttle_scale,
     :title,
+    :turn_scale,
     :type,
     commands: :all,
     groups: :all,
@@ -46,8 +51,13 @@ defmodule BB.LiveView.Dashboard.Panel do
           groups: :all | [atom() | [atom()]],
           joints: :all | [atom()],
           options: keyword(),
+          publish: {module(), atom()} | nil,
+          rate: pos_integer() | nil,
           span: {pos_integer(), pos_integer()},
+          stop: {module(), atom()} | nil,
+          throttle_scale: number() | nil,
           title: String.t() | nil,
+          turn_scale: number() | nil,
           type: type()
         }
 

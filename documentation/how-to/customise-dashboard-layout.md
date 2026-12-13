@@ -24,7 +24,7 @@ Everything between them is yours. A robot without a `dashboard` section gets
 two screens:
 
 - **Operate** — the 3D view (and a camera tab, if the robot has cameras) with
-  drive, commands and joints beside it.
+  commands and joints beside it.
 - **Tune** — the parameter editor, when the robot has parameters.
 
 ## Step 1: Add the extension
@@ -94,7 +94,7 @@ screens.
 | `commands` | command names, default all | Commands with their arguments, Run and Cancel |
 | `joints` | joint names, default every movable joint | Joint position sliders |
 | `parameters` | groups, default all — an atom for a top-level group or bridge, a list for a nested group | The parameter editor |
-| `drive()` | — | Hold-to-drive; needs the `:drive` option on `bb_dashboard` |
+| `drive` | `publish:` and `stop:` functions, and optionally `rate:`, `throttle_scale:` and `turn_scale:` | Hold-to-drive; see `BB.LiveView.Drive` |
 | `event_stream` | `filter:` path prefixes | Live PubSub messages |
 | `panel` | a panel module, or `{module, options}` | A sensor's readings, or your own panel; see below |
 

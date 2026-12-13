@@ -43,13 +43,6 @@ defmodule BB.LiveView.TestRouter do
     bb_dashboard("/parameter_robot", robot: BB.LiveView.ParameterRobot)
     bb_dashboard("/readings_robot", robot: BB.LiveView.ReadingsRobot)
 
-    bb_dashboard("/drive_robot",
-      robot: BB.LiveView.DriveRobot,
-      drive: [
-        publish: {BB.LiveView.DriveRecorder, :tick},
-        stop: {BB.LiveView.DriveRecorder, :stop},
-        throttle_scale: 0.5
-      ]
-    )
+    bb_dashboard("/drive_robot", robot: BB.LiveView.DriveRobot)
   end
 end

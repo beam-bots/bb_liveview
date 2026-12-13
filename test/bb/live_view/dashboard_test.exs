@@ -57,16 +57,12 @@ defmodule BB.LiveView.DashboardTest do
       assert [:commands, :joints] = Enum.map(operate.side.panels, & &1.type)
     end
 
-    test "adds cameras, drive and Tune when the robot has them" do
+    test "adds cameras and Tune when the robot has them" do
       assert [operate, %Screen{name: :tune}, %Screen{name: :events}] =
-               Dashboard.screens(BB.LiveView.CommandRobot,
-                 cameras?: true,
-                 drive?: true,
-                 parameters?: true
-               )
+               Dashboard.screens(BB.LiveView.CommandRobot, cameras?: true, parameters?: true)
 
       assert [:visualisation, :camera] = Enum.map(operate.main.panels, & &1.type)
-      assert [:drive, :commands, :joints] = Enum.map(operate.side.panels, & &1.type)
+      assert [:commands, :joints] = Enum.map(operate.side.panels, & &1.type)
     end
 
     test "works for a module that isn't a robot at all" do
@@ -151,6 +147,31 @@ defmodule BB.LiveView.DashboardTest do
         "screen :s do\n main do\n joints span: {2, 1}\n end\n end",
         "`span` only applies"
       )
+    end
+
+    test "refuses a drive panel without its functions" do
+      assert_dsl_error(
+        "screen :s do\n side do\n drive publish: {M, :tick}\n end\n end",
+        "required :stop option not found"
+      )
+    end
+
+    test "builds a drive panel from its options, with defaults for the rest" do
+      {module, _binary} =
+        compile_robot(
+          "screen :s do\n side do\n drive publish: {M, :tick}, stop: {M, :stop}, turn_scale: 0.5\n end\n end"
+        )
+
+      assert [%Screen{side: %{panels: [panel]}}] = Dashboard.declared_screens(module)
+
+      assert %Panel{
+               type: :drive,
+               publish: {M, :tick},
+               stop: {M, :stop},
+               rate: 20,
+               throttle_scale: 1.0,
+               turn_scale: 0.5
+             } = panel
     end
 
     test "refuses a screen named events" do

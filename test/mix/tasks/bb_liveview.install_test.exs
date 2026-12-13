@@ -163,6 +163,88 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
       |> assert_has_notice(&(&1 =~ "`drive` panel"))
     end
 
+    test "--drive adds a drive panel calling a generated drive module" do
+      phx_with_robot()
+      |> Igniter.compose_task("bb_liveview.install", ["--drive"])
+      |> assert_has_patch("lib/test/robot.ex", """
+      + |      side do
+      + |        drive(
+      + |          publish: {Test.Robot.Drive, :tick},
+      + |          stop: {Test.Robot.Drive, :stop}
+      + |        )
+      + |
+      + |        commands()
+      """)
+      |> assert_creates("lib/test/robot/drive.ex")
+      |> assert_has_notice(&(&1 =~ "a `drive` panel that calls Test.Robot.Drive"))
+    end
+
+    test "--drive generates a drive module that does nothing" do
+      igniter =
+        phx_with_robot()
+        |> Igniter.compose_task("bb_liveview.install", ["--drive"])
+        |> apply_igniter!()
+
+      drive =
+        igniter.rewrite
+        |> Rewrite.source!("lib/test/robot/drive.ex")
+        |> Rewrite.Source.get(:content)
+
+      assert drive =~ "defmodule Test.Robot.Drive do"
+      assert drive =~ "def tick(_robot, _throttle, _turn), do: :ok"
+      assert drive =~ "def stop(_robot), do: :ok"
+    end
+
+    test "--drive leaves an existing drive module as it is" do
+      drive = """
+      defmodule Test.Robot.Drive do
+        def tick(_robot, _throttle, _turn), do: :mine
+        def stop(_robot), do: :mine
+      end
+      """
+
+      test_project(files: Map.put(@phx_files, "lib/test/robot/drive.ex", drive))
+      |> Igniter.compose_task("bb.install")
+      |> apply_igniter!()
+      |> Igniter.compose_task("bb_liveview.install", ["--drive"])
+      |> assert_unchanged("lib/test/robot/drive.ex")
+    end
+
+    test "--drive changes and asks nothing more when run a second time" do
+      igniter =
+        phx_with_robot()
+        |> Igniter.compose_task("bb_liveview.install", ["--drive"])
+        |> apply_igniter!()
+        |> Igniter.compose_task("bb_liveview.install", ["--drive"])
+        |> assert_unchanged(["lib/test/robot.ex", "lib/test/robot/drive.ex"])
+
+      assert igniter.warnings == []
+    end
+
+    test "--drive warns with the panel when the robot already has a dashboard" do
+      robot = """
+      defmodule Test.Robot do
+        use BB, extensions: [BB.LiveView.Dashboard]
+
+        dashboard do
+          screen :mine do
+            main do
+              joints()
+            end
+          end
+        end
+      end
+      """
+
+      test_project(files: Map.put(@phx_files, "lib/test/robot.ex", robot))
+      |> Igniter.compose_task("bb_liveview.install", ["--drive"])
+      |> assert_unchanged("lib/test/robot.ex")
+      |> assert_creates("lib/test/robot/drive.ex")
+      |> assert_has_warning(
+        &(&1 =~ "drive publish: {Test.Robot.Drive, :tick}, stop: {Test.Robot.Drive, :stop}")
+      )
+    end
+
     test "changes the robot no further when run a second time" do
       phx_with_robot()
       |> Igniter.compose_task("bb_liveview.install")

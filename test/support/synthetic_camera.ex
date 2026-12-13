@@ -3,31 +3,31 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.SyntheticCamera do
-  @moduledoc """
-  A camera implementation with no camera and no WebRTC, for testing the
-  dashboard's side of the `BB.LiveView.Camera` seam.
+  @moduledoc false
 
-      config :bb_liveview, :camera, BB.LiveView.SyntheticCamera
-
-  Cameras are whatever it was started with. Watching one hands the test the
-  stream, and the test plays the camera's half of the signalling, so it can
-  see exactly what the dashboard asked for and answer it, with nothing to wait
-  for:
-
-    * `{:synthetic_camera, {:watching, camera, stream, opts}}` is sent to the
-      reporting process when the dashboard starts watching `camera`;
-    * `to_browser/2` sends a signalling message from the "camera" to the
-      dashboard, as a WebRTC sink would;
-    * `{:synthetic_camera, {:from_browser, camera, message}}` reports each
-      message the dashboard passes back;
-    * `end_stream/1` ends a stream, as a camera stopping would;
-    * `{:synthetic_camera, {:unwatched, camera, stream}}` reports the
-      dashboard letting go.
-
-  `to_browser/2` and `end_stream/1` send straight from the test to the
-  watching process, so anything the test asks of that process afterwards is
-  answered with the message already handled.
-  """
+  # A camera implementation with no camera and no WebRTC, for testing the
+  # dashboard's side of the `BB.LiveView.Camera` seam.
+  #
+  #     config :bb_liveview, :camera, BB.LiveView.SyntheticCamera
+  #
+  # Cameras are whatever it was started with. Watching one hands the test the
+  # stream, and the test plays the camera's half of the signalling, so it can
+  # see exactly what the dashboard asked for and answer it, with nothing to wait
+  # for:
+  #
+  #   * `{:synthetic_camera, {:watching, camera, stream, opts}}` is sent to the
+  #     reporting process when the dashboard starts watching `camera`;
+  #   * `to_browser/2` sends a signalling message from the "camera" to the
+  #     dashboard, as a WebRTC sink would;
+  #   * `{:synthetic_camera, {:from_browser, camera, message}}` reports each
+  #     message the dashboard passes back;
+  #   * `end_stream/1` ends a stream, as a camera stopping would;
+  #   * `{:synthetic_camera, {:unwatched, camera, stream}}` reports the
+  #     dashboard letting go.
+  #
+  # `to_browser/2` and `end_stream/1` send straight from the test to the
+  # watching process, so anything the test asks of that process afterwards is
+  # answered with the message already handled.
 
   use GenServer
 

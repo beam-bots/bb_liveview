@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule DevWeb.KitchenSinkPanel do
-  @moduledoc """
-  A host-supplied panel, declared with `panel` in the dev robot's dashboard:
-  it shows the options it was given and keeps a little state of its own.
-  """
+  @moduledoc false
+
+  # A host-supplied panel, declared with `panel` in the dev robot's dashboard:
+  # it shows the options it was given and keeps a little state of its own.
+
   use BB.LiveView.Panel
 
   @impl BB.LiveView.Panel

@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.AnnotatedRobot do
-  @moduledoc """
-  A real robot with nothing on it, for publishing annotations through
-  `BB.PubSub` to a dashboard whose cameras come from
-  `BB.LiveView.SyntheticCamera`. Publishing to a path needs a running robot's
-  registry, not a sensor at the end of it.
-  """
+  @moduledoc false
+
+  # A real robot with nothing on it, for publishing annotations through
+  # `BB.PubSub` to a dashboard whose cameras come from
+  # `BB.LiveView.SyntheticCamera`. Publishing to a path needs a running robot's
+  # registry, not a sensor at the end of it.
+
   use BB
 
   settings do
@@ -22,11 +23,11 @@ defmodule BB.LiveView.AnnotatedRobot do
 end
 
 defmodule BB.LiveView.Sighting do
-  @moduledoc """
-  A payload that draws itself over a camera's video: a circle at `at`, or
-  nothing when `at` is `nil`, which clears the layer. `lifetime` is a field
-  only so the tests can choose it; a real payload fixes it.
-  """
+  @moduledoc false
+
+  # A payload that draws itself over a camera's video: a circle at `at`, or
+  # nothing when `at` is `nil`, which clears the layer. `lifetime` is a field
+  # only so the tests can choose it; a real payload fixes it.
 
   import BB.Unit
 

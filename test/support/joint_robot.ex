@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.JointRobot.EffortOnlyActuator do
-  @moduledoc """
-  A driver that accepts effort commands and nothing else.
+  @moduledoc false
 
-  Stands in for a port whose hardware can't be told to go to a position, so
-  that the dashboard's handling of a refused slider command can be exercised.
-  """
+  # A driver that accepts effort commands and nothing else.
+  #
+  # Stands in for a port whose hardware can't be told to go to a position, so
+  # that the dashboard's handling of a refused slider command can be exercised.
+
   use BB.Actuator
 
   alias BB.Message.Actuator.Command
@@ -31,12 +32,13 @@ defmodule BB.LiveView.JointRobot.EffortOnlyActuator do
 end
 
 defmodule BB.LiveView.JointRobot.IgnoredActuator do
-  @moduledoc """
-  A driver that declines to start, as one does when its hardware is absent.
+  @moduledoc false
 
-  Leaves its actuator declared but not running, so that the dashboard's
-  handling of a command nothing receives can be exercised.
-  """
+  # A driver that declines to start, as one does when its hardware is absent.
+  #
+  # Leaves its actuator declared but not running, so that the dashboard's
+  # handling of a command nothing receives can be exercised.
+
   use BB.Actuator
 
   @impl BB.Actuator
@@ -50,21 +52,22 @@ defmodule BB.LiveView.JointRobot.IgnoredActuator do
 end
 
 defmodule BB.LiveView.JointRobot.GatedActuator do
-  @moduledoc """
-  A driver that holds every command until the test releases it.
+  @moduledoc false
 
-  Stands in for a busy bus, so that the dashboard's handling of a command
-  that is still pending can be exercised. It can't answer before it is
-  released, so the dashboard's timeout always fires first, however long it is.
+  # A driver that holds every command until the test releases it.
+  #
+  # Stands in for a busy bus, so that the dashboard's handling of a command
+  # that is still pending can be exercised. It can't answer before it is
+  # released, so the dashboard's timeout always fires first, however long it is.
+  #
+  # Before starting the robot, put the test's pid into persistent term:
+  #
+  #     :persistent_term.put({BB.LiveView.JointRobot.GatedActuator, BB.LiveView.JointRobot}, self())
+  #
+  # On receiving a command the driver sends `{:holding, pid, message}` to the
+  # test and blocks until `pid` is sent `:release`, then sends
+  # `{:applied, message}`.
 
-  Before starting the robot, put the test's pid into persistent term:
-
-      :persistent_term.put({BB.LiveView.JointRobot.GatedActuator, BB.LiveView.JointRobot}, self())
-
-  On receiving a command the driver sends `{:holding, pid, message}` to the
-  test and blocks until `pid` is sent `:release`, then sends
-  `{:applied, message}`.
-  """
   use BB.Actuator
 
   @impl BB.Actuator
@@ -90,11 +93,12 @@ defmodule BB.LiveView.JointRobot.GatedActuator do
 end
 
 defmodule BB.LiveView.JointRobot do
-  @moduledoc """
-  A robot with a driven joint per way a slider command can fail, plus an
-  undriven joint and a joint that mimics it, for exercising the joint control
-  sliders.
-  """
+  @moduledoc false
+
+  # A robot with a driven joint per way a slider command can fail, plus an
+  # undriven joint and a joint that mimics it, for exercising the joint control
+  # sliders.
+
   use BB
 
   settings do

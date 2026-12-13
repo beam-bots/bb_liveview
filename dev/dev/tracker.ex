@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Dev.Tracker do
-  @moduledoc """
-  Publishes a marker circling the frame beneath a camera's topic, so the dev
-  dashboard has an annotation layer to draw and toggle.
-  """
+  @moduledoc false
+
+  # Publishes a marker circling the frame beneath a camera's topic, so the dev
+  # dashboard has an annotation layer to draw and toggle.
+
   use BB.Sensor
   import BB.Unit
   import BB.Unit.Option

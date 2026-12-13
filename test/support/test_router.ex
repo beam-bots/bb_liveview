@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.TestRouter do
-  @moduledoc """
-  Test router for BB Dashboard integration tests.
-  """
+  @moduledoc false
 
   use Phoenix.Router
   import Phoenix.LiveView.Router

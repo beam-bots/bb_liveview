@@ -3,17 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Dev.TestRobot do
-  @moduledoc """
-  A simulated WidowX-200 style robot arm for development and testing.
+  @moduledoc false
 
-  Based on the WidowX-200 5-DOF robot arm kinematic structure but without
-  any hardware controllers - purely for UI testing and visualization.
+  # A simulated WidowX-200 style robot arm for development and testing.
+  #
+  # Based on the WidowX-200 5-DOF robot arm kinematic structure but without
+  # any hardware controllers - purely for UI testing and visualization.
+  #
+  # Its dashboard declares every panel the dashboard has, all together on the
+  # **Kitchen sink** screen, with commands, a remote parameter bridge, a
+  # tracker drawing over the camera and made-up battery, power, IMU and range
+  # readings so each panel has something to show.
 
-  Its dashboard declares every panel the dashboard has, all together on the
-  **Kitchen sink** screen, with commands, a remote parameter bridge, a
-  tracker drawing over the camera and made-up battery, power, IMU and range
-  readings so each panel has something to show.
-  """
   use BB, extensions: [BB.LiveView.Dashboard]
   import BB.Unit
 

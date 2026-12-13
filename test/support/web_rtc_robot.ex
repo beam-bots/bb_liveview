@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.WebRTCRobot do
-  @moduledoc """
-  A real robot with a real `bb_camera` camera, for testing the default camera
-  implementation against `bb_camera` and `bb_camera_webrtc` themselves.
-  """
+  @moduledoc false
+
+  # A real robot with a real `bb_camera` camera, for testing the default camera
+  # implementation against `bb_camera` and `bb_camera_webrtc` themselves.
+
   use BB
 
   settings do

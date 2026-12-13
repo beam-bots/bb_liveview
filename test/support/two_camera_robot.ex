@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.TwoCameraRobot do
-  @moduledoc """
-  A real robot whose dashboard shows two cameras side by side, each in its
-  own panel, for checking that annotations reach both. Its cameras come from
-  `BB.LiveView.SyntheticCamera`; the sensors are only here so the dashboard
-  can name them.
-  """
+  @moduledoc false
+
+  # A real robot whose dashboard shows two cameras side by side, each in its
+  # own panel, for checking that annotations reach both. Its cameras come from
+  # `BB.LiveView.SyntheticCamera`; the sensors are only here so the dashboard
+  # can name them.
+
   use BB, extensions: [BB.LiveView.Dashboard]
 
   settings do

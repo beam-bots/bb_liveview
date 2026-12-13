@@ -253,6 +253,6 @@ config :bb_liveview, :camera, MyCameraSource
 ```
 
 Leave it unset and it resolves to `BB.LiveView.Camera.BBCamera`, which uses
-`bb_camera` and `bb_camera_webrtc`. This repository's tests point it at
-`BB.LiveView.SyntheticCamera`, a double that plays the camera's half of the
-signalling under the test's control.
+`bb_camera` and `bb_camera_webrtc`. This repository's own tests point it at
+a double that plays the camera's half of the signalling under the test's
+control.

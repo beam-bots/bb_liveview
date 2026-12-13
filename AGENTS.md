@@ -43,14 +43,17 @@ entity's `transform`. The section imports `BB.Unit`, for `refresh_rate:
 
 `Transformers.ValidateDashboard` checks layouts and that panels name real
 movable joints, commands, sensors and parameter groups/bridges. A panel
-module's options are checked against its `options_schema/0`, and an option
-called `sensor` must name a sensor — but only if `Code.ensure_compiled/1`
-can load the module. One from an app compiled after the robot, or defined
-later in the robot's file, isn't checked until it renders; the robot records
-no compile-time dependency on it either, so `DashboardLive` checks options
-again when it builds the panels and shows a panel whose options don't suit
-(or whose module isn't loaded) as an error rather than crashing. It is a
-transformer, not a verifier, because Spark verifiers only warn.
+module's options mustn't use a name the dashboard assigns, and an option
+called `sensor` must name a sensor. They are checked against its
+`options_schema/0` only if `Code.ensure_compiled/1` can load the module,
+which within one app waits for it to compile; the alias in the robot's body
+then makes the panel a compile-time dependency of the robot, so changing
+the panel recompiles the robot. One from an app compiled after the robot,
+or defined later in the robot's file, isn't checked against its schema
+until it renders, so `DashboardLive` checks options again when it builds
+the panels and shows a panel whose options don't suit (or whose module
+isn't loaded) as an error rather than crashing. It is a transformer, not a
+verifier, because Spark verifiers only warn.
 
 `Dashboard.screens/2` is what the LiveView renders: the declared screens, or
 `default_screens/1` (Operate, plus Tune when the robot has parameters),

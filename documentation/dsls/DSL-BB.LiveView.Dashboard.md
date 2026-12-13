@@ -42,55 +42,85 @@ Declares the screens of a robot's dashboard.
       end
     end
 
-Each `screen` is a tab in the dashboard's status strip. A screen is either
-split into a `main` region, whose panels become tabs over one large view,
-and a `side` region, whose panels stack beside it; or, with `layout:
-:grid`, a grid of `columns` columns in which each panel takes `span:
-{columns, rows}` cells.
+Each `screen` is a tab in the dashboard's status strip, in the order they
+are declared. A screen is either split into a `main` region, whose panels
+share one large view with a tab for each, and a `side` region, whose
+panels stack beside it; or, with `layout: :grid`, a grid of `columns`
+columns in which each panel takes `span: {columns, rows}` cells.
 
-The status strip — safety, running commands — and the **Events** screen are
-always there and can't be configured, so every Beam Bots dashboard behaves
-the same in an emergency.
+The status strip — safety, running commands — and the **Events** screen,
+always the last tab, can't be configured, so every Beam Bots dashboard
+behaves the same in an emergency.
 
-A robot without a `dashboard` section gets `default_screens/1`.
+A robot without a `dashboard` section gets
+`BB.LiveView.Dashboard.default_screens/1`. Declaring any screen replaces
+them all: write out every screen the dashboard should have.
 
-Compiling the robot fails if a panel names a joint, command, sensor or
-parameter group the robot doesn't declare. To write a panel of your own,
-see `BB.LiveView.Panel`.
+Compiling the robot fails when a screen can't be drawn as written, or when
+a panel names a joint, command, sensor or parameter group the robot
+doesn't declare. Only the first problem is reported. The section imports
+`BB.Unit`, so options such as a panel's `refresh_rate` can be written
+`~u(2 hertz)`. To write a panel of your own, see `BB.LiveView.Panel`.
 
 
 ## dashboard
-The screens of the robot's `bb_liveview` dashboard.
+The screens of the robot's `bb_liveview` dashboard. Declaring any
+replaces the default screens; the Events screen is always added last.
+`BB.Unit` is imported, for `~u(...)` in panel options.
+
 
 ### Nested DSLs
  * [screen](#dashboard-screen)
    * main
      * camera
      * commands
-     * panel
      * drive
      * event_stream
      * joints
+     * panel
      * parameters
      * visualisation
    * side
      * camera
      * commands
-     * panel
      * drive
      * event_stream
      * joints
+     * panel
      * parameters
      * visualisation
    * camera
    * commands
-   * panel
    * drive
    * event_stream
    * joints
+   * panel
    * parameters
    * visualisation
 
+
+### Examples
+```
+dashboard do
+  screen :operate do
+    main do
+      visualisation()
+    end
+
+    side do
+      commands()
+      joints()
+    end
+  end
+
+  screen :tune do
+    main do
+      parameters()
+    end
+  end
+end
+
+```
 
 
 
@@ -101,36 +131,71 @@ screen name
 ```
 
 
-A screen of the dashboard, shown as a tab in the status strip.
+A screen of the dashboard, shown as a tab in the status strip. Tabs are
+in the order screens are declared, and the first is shown first;
+`?screen=<name>` in the dashboard's URL opens another. `:events` is
+taken by the dashboard's own Events screen.
+
+A `:split` screen puts its panels in `main`, `side` or both. A `:grid`
+screen holds its panels directly, filled in row by row with each
+panel's `span`. A row is never shorter than its tallest panel, and rows
+stretch to fill the screen when there's room.
+
 
 ### Nested DSLs
  * [main](#dashboard-screen-main)
    * camera
    * commands
-   * panel
    * drive
    * event_stream
    * joints
+   * panel
    * parameters
    * visualisation
  * [side](#dashboard-screen-side)
    * camera
    * commands
-   * panel
    * drive
    * event_stream
    * joints
+   * panel
    * parameters
    * visualisation
  * [camera](#dashboard-screen-camera)
  * [commands](#dashboard-screen-commands)
- * [panel](#dashboard-screen-panel)
  * [drive](#dashboard-screen-drive)
  * [event_stream](#dashboard-screen-event_stream)
  * [joints](#dashboard-screen-joints)
+ * [panel](#dashboard-screen-panel)
  * [parameters](#dashboard-screen-parameters)
  * [visualisation](#dashboard-screen-visualisation)
 
+
+### Examples
+```
+screen :operate do
+  main do
+    visualisation()
+  end
+
+  side do
+    joints()
+  end
+end
+
+```
+
+```
+screen :monitor do
+  layout :grid
+  columns 3
+
+  camera :head_camera, span: {2, 2}
+  joints()
+  commands()
+end
+
+```
 
 
 
@@ -138,12 +203,12 @@ A screen of the dashboard, shown as a tab in the status strip.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`name`](#dashboard-screen-name){: #dashboard-screen-name .spark-required} | `atom` |  | The screen's name. |
+| [`name`](#dashboard-screen-name){: #dashboard-screen-name .spark-required} | `atom` |  | The screen's name, unique among the robot's screens and used in `?screen=`. |
 ### Options
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`title`](#dashboard-screen-title){: #dashboard-screen-title } | `String.t` |  | The tab's label. Defaults to the name, capitalised. |
+| [`title`](#dashboard-screen-title){: #dashboard-screen-title } | `String.t` |  | The tab's label. Defaults to the name in words: `:arm_status` is "Arm status". |
 | [`layout`](#dashboard-screen-layout){: #dashboard-screen-layout } | `:split \| :grid` | `:split` | `:split` into `main` and `side` regions, or a `:grid` of panels. |
 | [`columns`](#dashboard-screen-columns){: #dashboard-screen-columns } | `pos_integer` |  | How many columns a `:grid` screen has: 4 unless given. Only for `:grid` screens. |
 
@@ -151,18 +216,31 @@ A screen of the dashboard, shown as a tab in the status strip.
 ### dashboard.screen.main
 
 
-The large region of a split screen. Several panels become tabs.
+The large region of a split screen. One panel fills it; several share
+it, with a tab for each, labelled with its title, in the order they are
+declared. A screen has at most one `main`, which needs at least one
+panel.
+
 
 ### Nested DSLs
  * [camera](#dashboard-screen-main-camera)
  * [commands](#dashboard-screen-main-commands)
- * [panel](#dashboard-screen-main-panel)
  * [drive](#dashboard-screen-main-drive)
  * [event_stream](#dashboard-screen-main-event_stream)
  * [joints](#dashboard-screen-main-joints)
+ * [panel](#dashboard-screen-main-panel)
  * [parameters](#dashboard-screen-main-parameters)
  * [visualisation](#dashboard-screen-main-visualisation)
 
+
+### Examples
+```
+main do
+  visualisation()
+  camera()
+end
+
+```
 
 
 
@@ -174,9 +252,11 @@ camera camera \\ nil
 ```
 
 
-A live camera preview. Name a camera sensor to show only that camera, or
-leave it out to show every camera with a picker. Needs `bb_camera`, and
-`bb_camera_webrtc` for the preview itself.
+A live camera preview. Name a camera to show only that one, or leave it
+out to show every camera the robot declares, with a picker. Needs
+`bb_camera` to find cameras and `bb_camera_webrtc` to preview them; the
+panel says which is missing. Compiling the robot fails if the name isn't
+one of its sensors.
 
 
 
@@ -201,8 +281,8 @@ camera()
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-main-camera-span){: #dashboard-screen-main-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-camera-title){: #dashboard-screen-main-camera-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-main-camera-span){: #dashboard-screen-main-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-camera-title){: #dashboard-screen-main-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -218,7 +298,12 @@ commands commands \\ :all
 ```
 
 
-Run and cancel commands, grouped by category.
+Run and cancel commands, grouped by category. A list chooses which
+commands to offer but not their order: categories are in the order the
+robot declares them, with uncategorised commands last, and each
+category's commands are in alphabetical order. Compiling the robot fails
+if a listed command doesn't exist.
+
 
 
 
@@ -242,8 +327,129 @@ commands [:home, :stow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-main-commands-span){: #dashboard-screen-main-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-commands-title){: #dashboard-screen-main-commands-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-main-commands-span){: #dashboard-screen-main-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-commands-title){: #dashboard-screen-main-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.main.drive
+
+
+Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+on every tick and `stop` when driving stops. Ticks stop if the browser
+goes away, and `stop` may then never be called, so `publish` should keep
+the robot moving only briefly. The functions are looked up when the panel
+is shown, which says if they're missing. See `BB.LiveView.Drive`.
+
+
+
+
+### Examples
+```
+drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+```
+
+
+
+
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`publish`](#dashboard-screen-main-drive-publish){: #dashboard-screen-main-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
+| [`stop`](#dashboard-screen-main-drive-stop){: #dashboard-screen-main-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
+| [`rate`](#dashboard-screen-main-drive-rate){: #dashboard-screen-main-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
+| [`throttle_scale`](#dashboard-screen-main-drive-throttle_scale){: #dashboard-screen-main-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
+| [`turn_scale`](#dashboard-screen-main-drive-turn_scale){: #dashboard-screen-main-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
+| [`span`](#dashboard-screen-main-drive-span){: #dashboard-screen-main-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-drive-title){: #dashboard-screen-main-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.main.event_stream
+
+
+The messages the robot publishes, live: a topic per publishing path with
+its rate, and a stream to filter and pause.
+
+
+
+
+### Examples
+```
+event_stream()
+```
+
+```
+event_stream filter: [:command, :state_machine]
+```
+
+
+
+
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`filter`](#dashboard-screen-main-event_stream-filter){: #dashboard-screen-main-event_stream-filter } | `list(atom)` |  | Only show messages whose path begins with one of these: `:sensor`, `:command`, `:param` or `:state_machine`. Every message when left out. |
+| [`span`](#dashboard-screen-main-event_stream-span){: #dashboard-screen-main-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-event_stream-title){: #dashboard-screen-main-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.main.joints
+```elixir
+joints joints \\ :all
+```
+
+
+A position slider for each movable joint — revolute, continuous or
+prismatic — with its measured position. Compiling the robot fails if a
+listed joint doesn't exist or can't be moved this way.
+
+
+
+
+### Examples
+```
+joints()
+```
+
+```
+joints [:shoulder, :elbow]
+```
+
+
+
+### Arguments
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`joints`](#dashboard-screen-main-joints-joints){: #dashboard-screen-main-joints-joints } | `:all \| list(atom)` | `:all` | The joints to show, in this order, or `:all` movable joints. |
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`span`](#dashboard-screen-main-joints-span){: #dashboard-screen-main-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-joints-title){: #dashboard-screen-main-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -259,12 +465,16 @@ panel component
 ```
 
 
-A panel module: one of `bb_liveview`'s own, such as
-`BB.LiveView.Panel.PowerState`, or one you write with `use
-BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
-and `robot_module`. They're checked against the module's
-`options_schema/0`, if it has one, and an option called `sensor` must
-name one of the robot's sensors.
+A panel module: one of `bb_liveview`'s own — `BB.LiveView.Panel.BatteryState`,
+`BB.LiveView.Panel.Imu`, `BB.LiveView.Panel.PowerState` or
+`BB.LiveView.Panel.Range` — or one you write with `use BB.LiveView.Panel`.
+
+Its options become assigns, as do `id`, `title` and `robot_module`.
+Those three, and `event`, `message`, `messages`, `module` and `myself`,
+can't be options. Options are checked against the module's `options_schema/0`, if it
+has one: when the robot compiles if the module can be loaded by then, and
+otherwise when the panel is shown, which then says what's wrong. An
+option called `sensor` must name one of the robot's sensors.
 
 
 
@@ -289,121 +499,8 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-main-panel-span){: #dashboard-screen-main-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-panel-title){: #dashboard-screen-main-panel-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.main.drive
-
-
-Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
-on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
-
-
-
-
-### Examples
-```
-drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
-```
-
-
-
-
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`publish`](#dashboard-screen-main-drive-publish){: #dashboard-screen-main-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
-| [`stop`](#dashboard-screen-main-drive-stop){: #dashboard-screen-main-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
-| [`rate`](#dashboard-screen-main-drive-rate){: #dashboard-screen-main-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
-| [`throttle_scale`](#dashboard-screen-main-drive-throttle_scale){: #dashboard-screen-main-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
-| [`turn_scale`](#dashboard-screen-main-drive-turn_scale){: #dashboard-screen-main-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
-| [`span`](#dashboard-screen-main-drive-span){: #dashboard-screen-main-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-drive-title){: #dashboard-screen-main-drive-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.main.event_stream
-
-
-A live list of the messages the robot publishes.
-
-
-
-### Examples
-```
-event_stream()
-```
-
-```
-event_stream filter: [:command, :state_machine]
-```
-
-
-
-
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`filter`](#dashboard-screen-main-event_stream-filter){: #dashboard-screen-main-event_stream-filter } | `list(atom)` |  | Only show messages whose path starts with one of these, e.g. `:sensor`. |
-| [`span`](#dashboard-screen-main-event_stream-span){: #dashboard-screen-main-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-event_stream-title){: #dashboard-screen-main-event_stream-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.main.joints
-```elixir
-joints joints \\ :all
-```
-
-
-Position sliders for movable joints: revolute, continuous and prismatic.
-
-
-
-### Examples
-```
-joints()
-```
-
-```
-joints [:shoulder, :elbow]
-```
-
-
-
-### Arguments
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`joints`](#dashboard-screen-main-joints-joints){: #dashboard-screen-main-joints-joints } | `:all \| list(atom)` | `:all` | The joints to show, in this order, or `:all` movable joints. |
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`span`](#dashboard-screen-main-joints-span){: #dashboard-screen-main-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-joints-title){: #dashboard-screen-main-joints-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-main-panel-span){: #dashboard-screen-main-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-panel-title){: #dashboard-screen-main-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -419,9 +516,11 @@ parameters groups \\ :all
 ```
 
 
-The parameter editor. Name groups by their top-level name, or by path for
-a nested group (`[:servos, :left_wheel]`). A bridge's name shows its
-remote parameters.
+The parameter editor. List groups by their top-level name, or by path for
+a nested group, so `parameters [[:servos, :left_wheel]]` shows that group
+and the groups inside it. A bridge's name shows its remote parameters. Compiling the robot
+fails if a listed group or bridge isn't in its `parameters` section;
+`:all` also shows the groups its components register when it runs.
 
 
 
@@ -446,8 +545,8 @@ parameters [:balance, [:servos, :left_wheel]]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-main-parameters-span){: #dashboard-screen-main-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-parameters-title){: #dashboard-screen-main-parameters-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-main-parameters-span){: #dashboard-screen-main-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-parameters-title){: #dashboard-screen-main-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -460,9 +559,20 @@ Target: `BB.LiveView.Dashboard.Panel`
 ### dashboard.screen.main.visualisation
 
 
-The 3D view of the robot's visuals.
+The 3D view of the robot's visuals, posed by its joint positions as they
+arrive.
 
 
+
+
+### Examples
+```
+visualisation()
+```
+
+```
+visualisation title: "Model"
+```
 
 
 
@@ -471,8 +581,8 @@ The 3D view of the robot's visuals.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-main-visualisation-span){: #dashboard-screen-main-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-main-visualisation-title){: #dashboard-screen-main-visualisation-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-main-visualisation-span){: #dashboard-screen-main-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-main-visualisation-title){: #dashboard-screen-main-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -492,18 +602,31 @@ Target: `BB.LiveView.Dashboard.Region`
 ### dashboard.screen.side
 
 
-The region beside `main`, whose panels stack.
+The narrower region beside `main`, whose panels stack in the order they
+are declared. It takes the screen's full width when there is no `main`,
+and goes under `main` on a narrow window. A screen has at most one
+`side`, which needs at least one panel.
+
 
 ### Nested DSLs
  * [camera](#dashboard-screen-side-camera)
  * [commands](#dashboard-screen-side-commands)
- * [panel](#dashboard-screen-side-panel)
  * [drive](#dashboard-screen-side-drive)
  * [event_stream](#dashboard-screen-side-event_stream)
  * [joints](#dashboard-screen-side-joints)
+ * [panel](#dashboard-screen-side-panel)
  * [parameters](#dashboard-screen-side-parameters)
  * [visualisation](#dashboard-screen-side-visualisation)
 
+
+### Examples
+```
+side do
+  commands()
+  joints()
+end
+
+```
 
 
 
@@ -515,9 +638,11 @@ camera camera \\ nil
 ```
 
 
-A live camera preview. Name a camera sensor to show only that camera, or
-leave it out to show every camera with a picker. Needs `bb_camera`, and
-`bb_camera_webrtc` for the preview itself.
+A live camera preview. Name a camera to show only that one, or leave it
+out to show every camera the robot declares, with a picker. Needs
+`bb_camera` to find cameras and `bb_camera_webrtc` to preview them; the
+panel says which is missing. Compiling the robot fails if the name isn't
+one of its sensors.
 
 
 
@@ -542,8 +667,8 @@ camera()
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-side-camera-span){: #dashboard-screen-side-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-camera-title){: #dashboard-screen-side-camera-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-side-camera-span){: #dashboard-screen-side-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-camera-title){: #dashboard-screen-side-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -559,7 +684,12 @@ commands commands \\ :all
 ```
 
 
-Run and cancel commands, grouped by category.
+Run and cancel commands, grouped by category. A list chooses which
+commands to offer but not their order: categories are in the order the
+robot declares them, with uncategorised commands last, and each
+category's commands are in alphabetical order. Compiling the robot fails
+if a listed command doesn't exist.
+
 
 
 
@@ -583,8 +713,129 @@ commands [:home, :stow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-side-commands-span){: #dashboard-screen-side-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-commands-title){: #dashboard-screen-side-commands-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-side-commands-span){: #dashboard-screen-side-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-commands-title){: #dashboard-screen-side-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.side.drive
+
+
+Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+on every tick and `stop` when driving stops. Ticks stop if the browser
+goes away, and `stop` may then never be called, so `publish` should keep
+the robot moving only briefly. The functions are looked up when the panel
+is shown, which says if they're missing. See `BB.LiveView.Drive`.
+
+
+
+
+### Examples
+```
+drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+```
+
+
+
+
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`publish`](#dashboard-screen-side-drive-publish){: #dashboard-screen-side-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
+| [`stop`](#dashboard-screen-side-drive-stop){: #dashboard-screen-side-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
+| [`rate`](#dashboard-screen-side-drive-rate){: #dashboard-screen-side-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
+| [`throttle_scale`](#dashboard-screen-side-drive-throttle_scale){: #dashboard-screen-side-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
+| [`turn_scale`](#dashboard-screen-side-drive-turn_scale){: #dashboard-screen-side-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
+| [`span`](#dashboard-screen-side-drive-span){: #dashboard-screen-side-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-drive-title){: #dashboard-screen-side-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.side.event_stream
+
+
+The messages the robot publishes, live: a topic per publishing path with
+its rate, and a stream to filter and pause.
+
+
+
+
+### Examples
+```
+event_stream()
+```
+
+```
+event_stream filter: [:command, :state_machine]
+```
+
+
+
+
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`filter`](#dashboard-screen-side-event_stream-filter){: #dashboard-screen-side-event_stream-filter } | `list(atom)` |  | Only show messages whose path begins with one of these: `:sensor`, `:command`, `:param` or `:state_machine`. Every message when left out. |
+| [`span`](#dashboard-screen-side-event_stream-span){: #dashboard-screen-side-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-event_stream-title){: #dashboard-screen-side-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.side.joints
+```elixir
+joints joints \\ :all
+```
+
+
+A position slider for each movable joint — revolute, continuous or
+prismatic — with its measured position. Compiling the robot fails if a
+listed joint doesn't exist or can't be moved this way.
+
+
+
+
+### Examples
+```
+joints()
+```
+
+```
+joints [:shoulder, :elbow]
+```
+
+
+
+### Arguments
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`joints`](#dashboard-screen-side-joints-joints){: #dashboard-screen-side-joints-joints } | `:all \| list(atom)` | `:all` | The joints to show, in this order, or `:all` movable joints. |
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`span`](#dashboard-screen-side-joints-span){: #dashboard-screen-side-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-joints-title){: #dashboard-screen-side-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -600,12 +851,16 @@ panel component
 ```
 
 
-A panel module: one of `bb_liveview`'s own, such as
-`BB.LiveView.Panel.PowerState`, or one you write with `use
-BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
-and `robot_module`. They're checked against the module's
-`options_schema/0`, if it has one, and an option called `sensor` must
-name one of the robot's sensors.
+A panel module: one of `bb_liveview`'s own — `BB.LiveView.Panel.BatteryState`,
+`BB.LiveView.Panel.Imu`, `BB.LiveView.Panel.PowerState` or
+`BB.LiveView.Panel.Range` — or one you write with `use BB.LiveView.Panel`.
+
+Its options become assigns, as do `id`, `title` and `robot_module`.
+Those three, and `event`, `message`, `messages`, `module` and `myself`,
+can't be options. Options are checked against the module's `options_schema/0`, if it
+has one: when the robot compiles if the module can be loaded by then, and
+otherwise when the panel is shown, which then says what's wrong. An
+option called `sensor` must name one of the robot's sensors.
 
 
 
@@ -630,121 +885,8 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-side-panel-span){: #dashboard-screen-side-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-panel-title){: #dashboard-screen-side-panel-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.side.drive
-
-
-Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
-on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
-
-
-
-
-### Examples
-```
-drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
-```
-
-
-
-
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`publish`](#dashboard-screen-side-drive-publish){: #dashboard-screen-side-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
-| [`stop`](#dashboard-screen-side-drive-stop){: #dashboard-screen-side-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
-| [`rate`](#dashboard-screen-side-drive-rate){: #dashboard-screen-side-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
-| [`throttle_scale`](#dashboard-screen-side-drive-throttle_scale){: #dashboard-screen-side-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
-| [`turn_scale`](#dashboard-screen-side-drive-turn_scale){: #dashboard-screen-side-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
-| [`span`](#dashboard-screen-side-drive-span){: #dashboard-screen-side-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-drive-title){: #dashboard-screen-side-drive-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.side.event_stream
-
-
-A live list of the messages the robot publishes.
-
-
-
-### Examples
-```
-event_stream()
-```
-
-```
-event_stream filter: [:command, :state_machine]
-```
-
-
-
-
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`filter`](#dashboard-screen-side-event_stream-filter){: #dashboard-screen-side-event_stream-filter } | `list(atom)` |  | Only show messages whose path starts with one of these, e.g. `:sensor`. |
-| [`span`](#dashboard-screen-side-event_stream-span){: #dashboard-screen-side-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-event_stream-title){: #dashboard-screen-side-event_stream-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.side.joints
-```elixir
-joints joints \\ :all
-```
-
-
-Position sliders for movable joints: revolute, continuous and prismatic.
-
-
-
-### Examples
-```
-joints()
-```
-
-```
-joints [:shoulder, :elbow]
-```
-
-
-
-### Arguments
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`joints`](#dashboard-screen-side-joints-joints){: #dashboard-screen-side-joints-joints } | `:all \| list(atom)` | `:all` | The joints to show, in this order, or `:all` movable joints. |
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`span`](#dashboard-screen-side-joints-span){: #dashboard-screen-side-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-joints-title){: #dashboard-screen-side-joints-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-side-panel-span){: #dashboard-screen-side-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-panel-title){: #dashboard-screen-side-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -760,9 +902,11 @@ parameters groups \\ :all
 ```
 
 
-The parameter editor. Name groups by their top-level name, or by path for
-a nested group (`[:servos, :left_wheel]`). A bridge's name shows its
-remote parameters.
+The parameter editor. List groups by their top-level name, or by path for
+a nested group, so `parameters [[:servos, :left_wheel]]` shows that group
+and the groups inside it. A bridge's name shows its remote parameters. Compiling the robot
+fails if a listed group or bridge isn't in its `parameters` section;
+`:all` also shows the groups its components register when it runs.
 
 
 
@@ -787,8 +931,8 @@ parameters [:balance, [:servos, :left_wheel]]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-side-parameters-span){: #dashboard-screen-side-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-parameters-title){: #dashboard-screen-side-parameters-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-side-parameters-span){: #dashboard-screen-side-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-parameters-title){: #dashboard-screen-side-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -801,9 +945,20 @@ Target: `BB.LiveView.Dashboard.Panel`
 ### dashboard.screen.side.visualisation
 
 
-The 3D view of the robot's visuals.
+The 3D view of the robot's visuals, posed by its joint positions as they
+arrive.
 
 
+
+
+### Examples
+```
+visualisation()
+```
+
+```
+visualisation title: "Model"
+```
 
 
 
@@ -812,8 +967,8 @@ The 3D view of the robot's visuals.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-side-visualisation-span){: #dashboard-screen-side-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-side-visualisation-title){: #dashboard-screen-side-visualisation-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-side-visualisation-span){: #dashboard-screen-side-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-side-visualisation-title){: #dashboard-screen-side-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -836,9 +991,11 @@ camera camera \\ nil
 ```
 
 
-A live camera preview. Name a camera sensor to show only that camera, or
-leave it out to show every camera with a picker. Needs `bb_camera`, and
-`bb_camera_webrtc` for the preview itself.
+A live camera preview. Name a camera to show only that one, or leave it
+out to show every camera the robot declares, with a picker. Needs
+`bb_camera` to find cameras and `bb_camera_webrtc` to preview them; the
+panel says which is missing. Compiling the robot fails if the name isn't
+one of its sensors.
 
 
 
@@ -863,8 +1020,8 @@ camera()
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-camera-span){: #dashboard-screen-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-camera-title){: #dashboard-screen-camera-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-camera-span){: #dashboard-screen-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-camera-title){: #dashboard-screen-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -880,7 +1037,12 @@ commands commands \\ :all
 ```
 
 
-Run and cancel commands, grouped by category.
+Run and cancel commands, grouped by category. A list chooses which
+commands to offer but not their order: categories are in the order the
+robot declares them, with uncategorised commands last, and each
+category's commands are in alphabetical order. Compiling the robot fails
+if a listed command doesn't exist.
+
 
 
 
@@ -904,8 +1066,129 @@ commands [:home, :stow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-commands-span){: #dashboard-screen-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-commands-title){: #dashboard-screen-commands-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-commands-span){: #dashboard-screen-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-commands-title){: #dashboard-screen-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.drive
+
+
+Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
+on every tick and `stop` when driving stops. Ticks stop if the browser
+goes away, and `stop` may then never be called, so `publish` should keep
+the robot moving only briefly. The functions are looked up when the panel
+is shown, which says if they're missing. See `BB.LiveView.Drive`.
+
+
+
+
+### Examples
+```
+drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+```
+
+
+
+
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`publish`](#dashboard-screen-drive-publish){: #dashboard-screen-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
+| [`stop`](#dashboard-screen-drive-stop){: #dashboard-screen-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
+| [`rate`](#dashboard-screen-drive-rate){: #dashboard-screen-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
+| [`throttle_scale`](#dashboard-screen-drive-throttle_scale){: #dashboard-screen-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
+| [`turn_scale`](#dashboard-screen-drive-turn_scale){: #dashboard-screen-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
+| [`span`](#dashboard-screen-drive-span){: #dashboard-screen-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-drive-title){: #dashboard-screen-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.event_stream
+
+
+The messages the robot publishes, live: a topic per publishing path with
+its rate, and a stream to filter and pause.
+
+
+
+
+### Examples
+```
+event_stream()
+```
+
+```
+event_stream filter: [:command, :state_machine]
+```
+
+
+
+
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`filter`](#dashboard-screen-event_stream-filter){: #dashboard-screen-event_stream-filter } | `list(atom)` |  | Only show messages whose path begins with one of these: `:sensor`, `:command`, `:param` or `:state_machine`. Every message when left out. |
+| [`span`](#dashboard-screen-event_stream-span){: #dashboard-screen-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-event_stream-title){: #dashboard-screen-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
+
+
+
+
+
+### Introspection
+
+Target: `BB.LiveView.Dashboard.Panel`
+
+### dashboard.screen.joints
+```elixir
+joints joints \\ :all
+```
+
+
+A position slider for each movable joint — revolute, continuous or
+prismatic — with its measured position. Compiling the robot fails if a
+listed joint doesn't exist or can't be moved this way.
+
+
+
+
+### Examples
+```
+joints()
+```
+
+```
+joints [:shoulder, :elbow]
+```
+
+
+
+### Arguments
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`joints`](#dashboard-screen-joints-joints){: #dashboard-screen-joints-joints } | `:all \| list(atom)` | `:all` | The joints to show, in this order, or `:all` movable joints. |
+### Options
+
+| Name | Type | Default | Docs |
+|------|------|---------|------|
+| [`span`](#dashboard-screen-joints-span){: #dashboard-screen-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-joints-title){: #dashboard-screen-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -921,12 +1204,16 @@ panel component
 ```
 
 
-A panel module: one of `bb_liveview`'s own, such as
-`BB.LiveView.Panel.PowerState`, or one you write with `use
-BB.LiveView.Panel`. Its options become assigns, alongside `id`, `title`
-and `robot_module`. They're checked against the module's
-`options_schema/0`, if it has one, and an option called `sensor` must
-name one of the robot's sensors.
+A panel module: one of `bb_liveview`'s own — `BB.LiveView.Panel.BatteryState`,
+`BB.LiveView.Panel.Imu`, `BB.LiveView.Panel.PowerState` or
+`BB.LiveView.Panel.Range` — or one you write with `use BB.LiveView.Panel`.
+
+Its options become assigns, as do `id`, `title` and `robot_module`.
+Those three, and `event`, `message`, `messages`, `module` and `myself`,
+can't be options. Options are checked against the module's `options_schema/0`, if it
+has one: when the robot compiles if the module can be loaded by then, and
+otherwise when the panel is shown, which then says what's wrong. An
+option called `sensor` must name one of the robot's sensors.
 
 
 
@@ -951,121 +1238,8 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-panel-span){: #dashboard-screen-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-panel-title){: #dashboard-screen-panel-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.drive
-
-
-Hold-to-drive with the keyboard or an on-screen pad, calling `publish`
-on every tick and `stop` when driving stops. See `BB.LiveView.Drive`.
-
-
-
-
-### Examples
-```
-drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
-```
-
-
-
-
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`publish`](#dashboard-screen-drive-publish){: #dashboard-screen-drive-publish .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot, throttle, turn)` on every tick. |
-| [`stop`](#dashboard-screen-drive-stop){: #dashboard-screen-drive-stop .spark-required} | `{atom, atom}` |  | `{module, function}` called as `function(robot)` when driving stops. |
-| [`rate`](#dashboard-screen-drive-rate){: #dashboard-screen-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
-| [`throttle_scale`](#dashboard-screen-drive-throttle_scale){: #dashboard-screen-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
-| [`turn_scale`](#dashboard-screen-drive-turn_scale){: #dashboard-screen-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
-| [`span`](#dashboard-screen-drive-span){: #dashboard-screen-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-drive-title){: #dashboard-screen-drive-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.event_stream
-
-
-A live list of the messages the robot publishes.
-
-
-
-### Examples
-```
-event_stream()
-```
-
-```
-event_stream filter: [:command, :state_machine]
-```
-
-
-
-
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`filter`](#dashboard-screen-event_stream-filter){: #dashboard-screen-event_stream-filter } | `list(atom)` |  | Only show messages whose path starts with one of these, e.g. `:sensor`. |
-| [`span`](#dashboard-screen-event_stream-span){: #dashboard-screen-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-event_stream-title){: #dashboard-screen-event_stream-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
-
-
-
-
-
-### Introspection
-
-Target: `BB.LiveView.Dashboard.Panel`
-
-### dashboard.screen.joints
-```elixir
-joints joints \\ :all
-```
-
-
-Position sliders for movable joints: revolute, continuous and prismatic.
-
-
-
-### Examples
-```
-joints()
-```
-
-```
-joints [:shoulder, :elbow]
-```
-
-
-
-### Arguments
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`joints`](#dashboard-screen-joints-joints){: #dashboard-screen-joints-joints } | `:all \| list(atom)` | `:all` | The joints to show, in this order, or `:all` movable joints. |
-### Options
-
-| Name | Type | Default | Docs |
-|------|------|---------|------|
-| [`span`](#dashboard-screen-joints-span){: #dashboard-screen-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-joints-title){: #dashboard-screen-joints-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-panel-span){: #dashboard-screen-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-panel-title){: #dashboard-screen-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1081,9 +1255,11 @@ parameters groups \\ :all
 ```
 
 
-The parameter editor. Name groups by their top-level name, or by path for
-a nested group (`[:servos, :left_wheel]`). A bridge's name shows its
-remote parameters.
+The parameter editor. List groups by their top-level name, or by path for
+a nested group, so `parameters [[:servos, :left_wheel]]` shows that group
+and the groups inside it. A bridge's name shows its remote parameters. Compiling the robot
+fails if a listed group or bridge isn't in its `parameters` section;
+`:all` also shows the groups its components register when it runs.
 
 
 
@@ -1108,8 +1284,8 @@ parameters [:balance, [:servos, :left_wheel]]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-parameters-span){: #dashboard-screen-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-parameters-title){: #dashboard-screen-parameters-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-parameters-span){: #dashboard-screen-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-parameters-title){: #dashboard-screen-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1122,9 +1298,20 @@ Target: `BB.LiveView.Dashboard.Panel`
 ### dashboard.screen.visualisation
 
 
-The 3D view of the robot's visuals.
+The 3D view of the robot's visuals, posed by its joint positions as they
+arrive.
 
 
+
+
+### Examples
+```
+visualisation()
+```
+
+```
+visualisation title: "Model"
+```
 
 
 
@@ -1133,8 +1320,8 @@ The 3D view of the robot's visuals.
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
-| [`span`](#dashboard-screen-visualisation-span){: #dashboard-screen-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` a panel takes on a `:grid` screen. |
-| [`title`](#dashboard-screen-visualisation-title){: #dashboard-screen-visualisation-title } | `String.t` |  | The panel's heading. Each panel type has its own default. |
+| [`span`](#dashboard-screen-visualisation-span){: #dashboard-screen-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
+| [`title`](#dashboard-screen-visualisation-title){: #dashboard-screen-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 

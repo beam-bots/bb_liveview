@@ -55,7 +55,6 @@ defmodule BB.LiveView.DashboardLive do
   @titles %{
     camera: "Camera",
     commands: "Commands",
-    custom: "Panel",
     drive: "Drive",
     event_stream: "Events",
     joints: "Joints",

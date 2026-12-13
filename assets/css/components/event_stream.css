@@ -182,16 +182,21 @@
   --bb-event-bar-gap: 2px;
 }
 
-/* Bars a whole number of pixels wide, with the chart and its axis shrunk to
-   fit them: shared out across the width, they round to a ragged mix of
-   widths. The server sets `--bb-event-bars`. */
+/* Bars and gaps a whole number of screen pixels wide, with the chart and its
+   axis shrunk to fit them: shared out across the width, or measured in CSS
+   pixels on a scaled screen, they round to a ragged mix of widths. The
+   server sets `--bb-event-bars`. */
 @supports (width: round(down, 1px, 1px)) {
+  .bb-event-histogram {
+    --bb-event-bar-gap: max(var(--bb-device-px), round(down, 2px, var(--bb-device-px)));
+  }
+
   .bb-event-histogram-chart,
   .bb-event-histogram-axis {
     --bb-event-bar-width: round(
       down,
       (100cqw - (var(--bb-event-bars) - 1) * var(--bb-event-bar-gap)) / var(--bb-event-bars),
-      1px
+      var(--bb-device-px)
     );
 
     width: calc(
@@ -466,8 +471,8 @@
   display: block;
 }
 
-/* Bars a whole number of pixels wide: shared out across the column, thirty
-   of them round to a ragged mix of one, two and three pixels. */
+/* Bars a whole number of screen pixels wide: shared out across the column,
+   thirty of them round to a ragged mix of one, two and three pixels. */
 .bb-event-rate-spark {
   display: flex;
   flex: none;
@@ -480,6 +485,16 @@
   flex: none;
   width: 2px;
   background: var(--bb-accent);
+}
+
+@supports (width: round(down, 1px, 1px)) {
+  .bb-event-rate-spark {
+    gap: max(var(--bb-device-px), round(down, 1px, var(--bb-device-px)));
+  }
+
+  .bb-event-rate-spark > span {
+    width: round(down, 2px, var(--bb-device-px));
+  }
 }
 
 .bb-event-rate {

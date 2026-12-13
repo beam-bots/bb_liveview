@@ -3,16 +3,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.ParameterRobot do
-  @moduledoc """
-  A robot whose parameters cover each type the parameters widget can render,
-  including unit-typed parameters with and without bounds, in nested groups,
-  at the top level, and across a bridge.
+  @moduledoc false
 
-  Tests seed the bridge's remote parameters with
-  `BB.Test.ParameterBridge.set_remote_params/2` once the robot is running:
-  the bridge has no options schema, so passing them as options fails `bb`'s
-  child-spec verifier.
-  """
+  # A robot whose parameters cover each type the parameters widget can render,
+  # including unit-typed parameters with and without bounds, in nested groups,
+  # at the top level, and across a bridge.
+  #
+  # Tests seed the bridge's remote parameters with
+  # `BB.Test.ParameterBridge.set_remote_params/2` once the robot is running:
+  # the bridge has no options schema, so passing them as options fails `bb`'s
+  # child-spec verifier.
+
   use BB
 
   settings do

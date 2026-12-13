@@ -3,10 +3,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.ReadingsRobot.QuietSensor do
-  @moduledoc """
-  A sensor that never publishes, so a test publishes its messages for it. It
-  answers `:path` with the path `bb` gave it.
-  """
+  @moduledoc false
+
+  # A sensor that never publishes, so a test publishes its messages for it. It
+  # answers `:path` with the path `bb` gave it.
+
   use BB.Sensor
 
   @impl BB.Sensor
@@ -17,14 +18,15 @@ defmodule BB.LiveView.ReadingsRobot.QuietSensor do
 end
 
 defmodule BB.LiveView.ReadingsRobot do
-  @moduledoc """
-  A robot with a sensor for each of `bb_liveview`'s message-type panels: one
-  on the robot itself, one on a link and the rest beneath a joint, so the
-  panels find each one's topic however it is attached.
+  @moduledoc false
 
-  The bus panel's refresh rate is so low that only a test hands it its
-  messages, by sending the dashboard the flush it would have scheduled.
-  """
+  # A robot with a sensor for each of `bb_liveview`'s message-type panels: one
+  # on the robot itself, one on a link and the rest beneath a joint, so the
+  # panels find each one's topic however it is attached.
+  #
+  # The bus panel's refresh rate is so low that only a test hands it its
+  # messages, by sending the dashboard the flush it would have scheduled.
+
   use BB, extensions: [BB.LiveView.Dashboard]
 
   alias BB.LiveView.Panel

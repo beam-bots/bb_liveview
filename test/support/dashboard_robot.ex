@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.DashboardRobot.Note do
-  @moduledoc "A custom panel that shows the text it is given."
+  @moduledoc false
+
+  # A custom panel that shows the text it is given.
+
   use BB.LiveView.Panel
 
   @impl BB.LiveView.Panel
@@ -22,14 +25,15 @@ defmodule BB.LiveView.DashboardRobot.Note do
 end
 
 defmodule BB.LiveView.DashboardRobot do
-  @moduledoc """
-  A robot that declares its own dashboard screens: a split screen with tabs
-  in `main`, and a grid screen with a custom panel and one naming a module
-  that doesn't exist.
+  @moduledoc false
 
-  Its topology supervisor gives up on the first crash, so a test can put it
-  in `:error` by killing one of the supervisor's children.
-  """
+  # A robot that declares its own dashboard screens: a split screen with tabs
+  # in `main`, and a grid screen with a custom panel and one naming a module
+  # that doesn't exist.
+  #
+  # Its topology supervisor gives up on the first crash, so a test can put it
+  # in `:error` by killing one of the supervisor's children.
+
   use BB, extensions: [BB.LiveView.Dashboard]
 
   settings do

@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.TestEndpoint do
-  @moduledoc """
-  Test endpoint for BB Dashboard integration tests.
-  """
+  @moduledoc false
 
   use Phoenix.Endpoint, otp_app: :bb_liveview
 

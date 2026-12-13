@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule Dev.Readings do
-  @moduledoc """
-  Publishes made-up readings of one kind on its own topic, so the dev
-  dashboard's message-type panels have something to show: a draining
-  battery, a power bus that sags under load, an IMU rocking about its axes,
-  or a range sensor with something drifting in and out of range.
-  """
+  @moduledoc false
+
+  # Publishes made-up readings of one kind on its own topic, so the dev
+  # dashboard's message-type panels have something to show: a draining
+  # battery, a power bus that sags under load, an IMU rocking about its axes,
+  # or a range sensor with something drifting in and out of range.
+
   use BB.Sensor
   import BB.Unit
   import BB.Unit.Option

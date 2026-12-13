@@ -3,11 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.ConnCase do
-  @moduledoc """
-  Test case for connection-based tests.
-
-  Provides helpers for testing controllers and plugs.
-  """
+  @moduledoc false
 
   use ExUnit.CaseTemplate
 

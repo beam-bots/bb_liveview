@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.CommandRobot.RunForever do
-  @moduledoc """
-  A command that never completes on its own — it stays running until cancelled.
+  @moduledoc false
 
-  Used to exercise the dashboard's handling of long-running/continuous commands.
-  """
+  # A command that never completes on its own — it stays running until cancelled.
+  #
+  # Used to exercise the dashboard's handling of long-running/continuous commands.
+
   use BB.Command
 
   @impl BB.Command
@@ -19,9 +20,10 @@ defmodule BB.LiveView.CommandRobot.RunForever do
 end
 
 defmodule BB.LiveView.CommandRobot.Echo do
-  @moduledoc """
-  A command that completes at once, returning its goal.
-  """
+  @moduledoc false
+
+  # A command that completes at once, returning its goal.
+
   use BB.Command
 
   @impl BB.Command
@@ -32,11 +34,12 @@ defmodule BB.LiveView.CommandRobot.Echo do
 end
 
 defmodule BB.LiveView.CommandRobot do
-  @moduledoc """
-  A minimal robot for dashboard tests: two continuous commands sharing a
-  one-at-a-time category, a command that takes an argument, and one that
-  needs the robot armed.
-  """
+  @moduledoc false
+
+  # A minimal robot for dashboard tests: two continuous commands sharing a
+  # one-at-a-time category, a command that takes an argument, and one that
+  # needs the robot armed.
+
   use BB
 
   settings do

@@ -3,23 +3,23 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.EventStreamHostLive do
-  @moduledoc """
-  Minimal LiveView used in tests to host `EventStream` in isolation.
+  @moduledoc false
 
-  The session's `"clock"`, `"debounce_window_ms"`, `"filter"`,
-  `"flush_interval_ms"` and `"refresh_interval_ms"` are passed to the
-  component as assigns; any left out take the component's defaults. The
-  session can't carry functions, so a clock is given as an MFA, for instance
-  `{Agent, :get, [agent, Function, :identity, []]}`.
-
-  Messages are injected by sending `{:inject, path, message}` to the LiveView
-  process; the LiveView forwards them to the component as a `:new_message`
-  event, matching what `DashboardLive` does at runtime. Sending `:flush` or
-  `:refresh` forwards the event of that name, the same ones the component
-  schedules for itself, so a test needn't wait for an interval. Sending
-  `{:trailing, key}` likewise closes a debounce window by hand, delivering the
-  repeat the component held back for that key.
-  """
+  # Minimal LiveView used in tests to host `EventStream` in isolation.
+  #
+  # The session's `"clock"`, `"debounce_window_ms"`, `"filter"`,
+  # `"flush_interval_ms"` and `"refresh_interval_ms"` are passed to the
+  # component as assigns; any left out take the component's defaults. The
+  # session can't carry functions, so a clock is given as an MFA, for instance
+  # `{Agent, :get, [agent, Function, :identity, []]}`.
+  #
+  # Messages are injected by sending `{:inject, path, message}` to the LiveView
+  # process; the LiveView forwards them to the component as a `:new_message`
+  # event, matching what `DashboardLive` does at runtime. Sending `:flush` or
+  # `:refresh` forwards the event of that name, the same ones the component
+  # schedules for itself, so a test needn't wait for an interval. Sending
+  # `{:trailing, key}` likewise closes a debounce window by hand, delivering the
+  # repeat the component held back for that key.
 
   use Phoenix.LiveView
 

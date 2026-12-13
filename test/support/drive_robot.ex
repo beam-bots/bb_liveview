@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.DriveRobot do
-  @moduledoc """
-  A minimal robot with a drive panel, for the Drive widget tests.
-  """
+  @moduledoc false
   use BB, extensions: [BB.LiveView.Dashboard]
 
   settings do
@@ -31,10 +29,10 @@ defmodule BB.LiveView.DriveRobot do
 end
 
 defmodule BB.LiveView.DriveRecorder do
-  @moduledoc """
-  Drive functions for the tests: each call is sent to the process registered
-  as `:drive_test_listener`.
-  """
+  @moduledoc false
+
+  # Drive functions for the tests: each call is sent to the process registered
+  # as `:drive_test_listener`.
 
   def tick(robot, throttle, turn), do: notify({:tick, robot, throttle, turn})
   def stop(robot), do: notify({:stop, robot})

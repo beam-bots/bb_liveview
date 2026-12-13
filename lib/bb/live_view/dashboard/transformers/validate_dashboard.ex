@@ -26,6 +26,10 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
 
   @reserved_screens [:events]
 
+  # Assigns the dashboard or `BB.LiveView.Panel` give every panel, which an
+  # option of the same name would collide with.
+  @reserved_options [:event, :id, :message, :messages, :module, :myself, :robot_module, :title]
+
   @impl true
   def after?(BB.Dsl.DefaultNameTransformer), do: true
   def after?(_), do: false
@@ -137,12 +141,25 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   # when the dashboard renders it instead.
   defp panel_errors(screen, %Panel{type: :custom, component: component} = panel, robot) do
     case Code.ensure_compiled(component) do
-      {:module, _module} -> option_errors(screen, panel, robot)
-      {:error, _reason} -> sensor_errors(screen, panel, robot)
+      {:module, _module} -> reserved_errors(screen, panel) ++ option_errors(screen, panel, robot)
+      {:error, _reason} -> reserved_errors(screen, panel) ++ sensor_errors(screen, panel, robot)
     end
   end
 
   defp panel_errors(_screen, _panel, _robot), do: []
+
+  defp reserved_errors(screen, %Panel{options: options} = panel) do
+    for {key, _value} <- options, key in @reserved_options do
+      {screen, panel, reserved_message(key)}
+    end
+  end
+
+  defp reserved_message(:title),
+    do:
+      ~s|the dashboard sets a panel's `title`; write `panel {Module, options}, title: "..."` instead|
+
+  defp reserved_message(key),
+    do: "the dashboard gives every panel `#{key}`, so it can't be a panel module's option"
 
   defp option_errors(screen, %Panel{component: component, options: options} = panel, robot) do
     schema_errors =

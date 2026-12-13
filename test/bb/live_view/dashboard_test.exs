@@ -227,6 +227,20 @@ defmodule BB.LiveView.DashboardTest do
       )
     end
 
+    test "refuses a panel module option the dashboard gives every panel" do
+      assert_dsl_error(
+        "screen :s do\n main do\n panel {Nowhere.Panel, robot_module: Other}\n end\n end",
+        "the dashboard gives every panel `robot_module`"
+      )
+    end
+
+    test "refuses a title among a panel module's options, saying where it goes" do
+      assert_dsl_error(
+        "screen :s do\n main do\n panel {BB.LiveView.Panel.PowerState, sensor: :eye, title: \"Power\"}\n end\n end",
+        "write `panel {Module, options}, title:"
+      )
+    end
+
     test "leaves a panel module it can't load to be checked when it's rendered" do
       assert {_module, _binary} =
                compile_robot(

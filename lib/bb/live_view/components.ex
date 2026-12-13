@@ -4,9 +4,12 @@
 
 defmodule BB.LiveView.Components do
   @moduledoc """
-  Shared UI components for the BB Dashboard.
+  The function components dashboard panels are built from.
 
-  Provides reusable function components for building the dashboard interface.
+  `use BB.LiveView.Panel` imports them. Each draws with the dashboard's own
+  `bb-` classes, so it follows the light and dark themes.
+  [Panel Components](panel-components.html) shows how they fit together,
+  and the classes and colours to use beside them.
   """
 
   use Phoenix.Component
@@ -31,7 +34,7 @@ defmodule BB.LiveView.Components do
         <p>Fine, mostly.</p>
       </.panel>
   """
-  attr(:title, :string, required: true)
+  attr(:title, :string, required: true, doc: "The panel's heading: usually `@title`.")
 
   attr(:message, :any,
     doc: "A `BB.Message` or `nil`. Its payload is handed to the cells and the inner block."
@@ -42,15 +45,15 @@ defmodule BB.LiveView.Components do
     doc: "Shown while `message` is `nil`."
   )
 
-  attr(:class, :any, default: nil)
-  attr(:rest, :global)
+  attr(:class, :any, default: nil, doc: "Added to the frame's classes.")
+  attr(:rest, :global, doc: "Other attributes, such as `data-` ones, for the frame.")
 
   slot(:action, doc: "Controls in the header.")
   slot(:inner_block, doc: "The body, above any cells.")
 
   slot :cell, doc: "A cell of the body. Cells sit side by side and wrap." do
     attr(:label, :string, doc: "A heading for the cell.")
-    attr(:class, :any)
+    attr(:class, :any, doc: "Added to the cell's classes.")
   end
 
   def panel(assigns) do
@@ -99,7 +102,7 @@ defmodule BB.LiveView.Components do
   """
   attr(:value, :any, required: true, doc: "A `Localize.Unit`, a number, or `nil`.")
   attr(:unit, :string, default: nil, doc: "The unit to show after a plain number.")
-  attr(:fractional_digits, :integer, default: 1)
+  attr(:fractional_digits, :integer, default: 1, doc: "Digits after the decimal point.")
 
   attr(:format, :atom,
     default: :narrow,
@@ -107,7 +110,10 @@ defmodule BB.LiveView.Components do
     doc: "How a `Localize.Unit`'s unit is written."
   )
 
-  attr(:class, :any, default: nil)
+  attr(:class, :any,
+    default: nil,
+    doc: "Added to the value's classes: `bb-value-small` for a smaller number."
+  )
 
   def value(assigns) do
     assigns = assign(assigns, :parts, value_parts(assigns))
@@ -179,8 +185,8 @@ defmodule BB.LiveView.Components do
 
   The browser keeps the history: each time the server renders a new
   `sample`, the `Sparkline` hook adds `value` to it and forgets anything
-  older than `window` seconds. So a sparkline starts empty when the page
-  loads. Give each message its own `sample`, such as its `monotonic_time`,
+  older than `window` seconds. So a sparkline starts with only the current
+  reading when the page loads. Give each message its own `sample`, such as its `monotonic_time`,
   so that a reading that holds steady is still drawn.
 
   Without `min` and `max` the line is scaled to what the window holds.
@@ -189,13 +195,17 @@ defmodule BB.LiveView.Components do
 
       <.sparkline id={"\#{@id}-voltage"} value={battery.voltage} sample={@message.monotonic_time} />
   """
-  attr(:id, :string, required: true)
+  attr(:id, :string,
+    required: true,
+    doc: "Unique on the page, such as `\"\#{@id}-voltage\"`."
+  )
+
   attr(:value, :any, required: true, doc: "A number, or `nil` for no reading.")
   attr(:sample, :any, required: true, doc: "What makes this reading a new one.")
   attr(:window, :integer, default: 60, doc: "How many seconds of history to show.")
-  attr(:min, :any, default: nil)
-  attr(:max, :any, default: nil)
-  attr(:class, :any, default: nil)
+  attr(:min, :any, default: nil, doc: "The value at the bottom. Lower readings are drawn there.")
+  attr(:max, :any, default: nil, doc: "The value at the top. Higher readings are drawn there.")
+  attr(:class, :any, default: nil, doc: "Added to the sparkline's classes.")
 
   def sparkline(assigns) do
     ~H"""
@@ -216,7 +226,11 @@ defmodule BB.LiveView.Components do
   end
 
   @doc """
-  Renders a loading spinner.
+  A spinning circle, for something under way.
+
+  ## Examples
+
+      <.spinner :if={@saving?} />
   """
   def spinner(assigns) do
     ~H"""
@@ -243,15 +257,21 @@ defmodule BB.LiveView.Components do
   end
 
   @doc """
-  Renders a status badge.
+  A short status, in capitals: outlined by default, or filled with the
+  dashboard's colour for `success`, `warning` or `danger`.
 
   ## Examples
 
       <.badge variant="success">Armed</.badge>
       <.badge variant="danger">Error</.badge>
   """
-  attr(:variant, :string, default: "muted", values: ~w(success warning danger muted))
-  slot(:inner_block, required: true)
+  attr(:variant, :string,
+    default: "muted",
+    values: ~w(success warning danger muted),
+    doc: "`muted` is outlined; the others are filled with the dashboard's colour for it."
+  )
+
+  slot(:inner_block, required: true, doc: "The status.")
 
   def badge(assigns) do
     ~H"""
@@ -262,19 +282,30 @@ defmodule BB.LiveView.Components do
   end
 
   @doc """
-  Renders a button.
+  A button, `outline` unless given another variant.
 
   ## Examples
 
-      <.button>Click me</.button>
-      <.button variant="primary" disabled={true}>Submit</.button>
+      <.button phx-click="reset" phx-target={@myself}>Reset</.button>
+      <.button variant="primary" type="submit" disabled={@saving?}>Save</.button>
   """
-  attr(:type, :string, default: "button")
-  attr(:variant, :string, default: "outline", values: ~w(primary warning danger outline))
+  attr(:type, :string, default: "button", doc: "`submit` for a form's button.")
+
+  attr(:variant, :string,
+    default: "outline",
+    values: ~w(primary warning danger outline),
+    doc: "`primary` for the main action, `warning` and `danger` for ones to think twice about."
+  )
+
   attr(:disabled, :boolean, default: false)
-  attr(:class, :string, default: nil)
-  attr(:rest, :global)
-  slot(:inner_block, required: true)
+
+  attr(:class, :string,
+    default: nil,
+    doc: "Added to the button's classes: `bb-button-small` for a smaller one."
+  )
+
+  attr(:rest, :global, doc: "Other attributes, such as `phx-click` and `phx-target`.")
+  slot(:inner_block, required: true, doc: "The button's label.")
 
   def button(assigns) do
     ~H"""
@@ -290,7 +321,7 @@ defmodule BB.LiveView.Components do
   end
 
   @doc """
-  Renders an empty state message.
+  A quiet, centred message, for a panel with nothing to show yet.
 
   ## Examples
 
@@ -307,7 +338,8 @@ defmodule BB.LiveView.Components do
   end
 
   @doc """
-  Renders an error message.
+  A message outlined in the dashboard's colour for danger, for something
+  that went wrong.
 
   ## Examples
 

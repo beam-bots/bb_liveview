@@ -140,7 +140,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   row-gap: 14px;
-  height: 100%;
+  min-height: 100%;
   margin-left: -14px;
   overflow: hidden;
 }

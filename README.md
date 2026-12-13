@@ -220,6 +220,8 @@ end
 
 Ticks stop arriving if the browser goes away, so `publish` should keep the robot moving only briefly after each one. See `BB.LiveView.Drive`.
 
+Before 0.7.0 the drive was the `:drive` option of `bb_dashboard`. `mix igniter.upgrade bb_liveview` moves it into the robot's `dashboard` section for you.
+
 ### Cameras
 
 When the robot declares cameras (with [`bb_camera`](https://hex.pm/packages/bb_camera)),

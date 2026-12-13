@@ -364,6 +364,7 @@ Key dependencies:
 | What | Where |
 |------|-------|
 | Router macro | `lib/bb/live_view/router.ex` |
+| Installer and upgrader | `lib/mix/tasks/bb_liveview.{install,upgrade}.ex`, sharing `lib/bb/live_view/igniter.ex` (the `dashboard` section both write) |
 | Main LiveView | `lib/bb/live_view/dashboard_live.ex` |
 | Screens DSL | `lib/bb/live_view/dashboard.ex`, `lib/bb/live_view/dashboard/` |
 | Components | `lib/bb/live_view/components/*.ex` |

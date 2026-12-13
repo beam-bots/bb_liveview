@@ -20,14 +20,17 @@ screen tabs, the running commands and the safety pill — and an **Events**
 screen at the end. Neither can be configured, so every Beam Bots dashboard
 behaves the same way when you need to disarm it in a hurry.
 
-Everything between them is yours. A robot without a `dashboard` section gets
-two screens:
+Everything between them is yours. `mix igniter.install bb_liveview` gives
+the robot a `dashboard` section with an Operate and a Tune screen to start
+from. A robot without one gets two screens:
 
 - **Operate** — the 3D view (and a camera tab, if the robot has cameras) with
   commands and joints beside it.
 - **Tune** — the parameter editor, when the robot has parameters.
 
 ## Step 1: Add the extension
+
+The installer has already done this, unless you added `bb_liveview` by hand.
 
 ```elixir
 defmodule MyRobot do

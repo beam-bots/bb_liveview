@@ -8,8 +8,15 @@ if Code.ensure_loaded?(Igniter) do
     @moduledoc """
     #{@shortdoc}
 
-    Imports the package's formatter rules and mounts the BB dashboard inside
-    your Phoenix router.
+    Imports the package's formatter rules, gives the robot a `dashboard`
+    section, and mounts the BB dashboard inside your Phoenix router.
+
+    The `dashboard` section adds `BB.LiveView.Dashboard` to the robot's
+    extensions and declares two screens to start from: **Operate**, with the
+    3D view and cameras beside commands and joints, and **Tune**, with the
+    parameter editor. A robot that already has a `dashboard` section is left
+    as it is. Driving needs functions only you can write, so there is no
+    drive panel; see `BB.LiveView.Drive` to add one.
 
     If the project has no Phoenix router yet, the installer composes the
     minimal set of `phx_install` sub-tasks needed to support a LiveView
@@ -73,7 +80,11 @@ if Code.ensure_loaded?(Igniter) do
       path = Keyword.get(options, :path, "/")
       auto_phoenix? = Keyword.get(options, :auto_phoenix, false)
 
-      igniter = Formatter.import_dep(igniter, :bb_liveview)
+      igniter =
+        igniter
+        |> Formatter.import_dep(:bb_liveview)
+        |> add_dashboard(robot_module)
+
       {igniter, router} = Phoenix.select_router(igniter)
 
       cond do
@@ -85,6 +96,20 @@ if Code.ensure_loaded?(Igniter) do
 
         true ->
           Igniter.add_notice(igniter, manual_snippet(path, robot_module))
+      end
+    end
+
+    defp add_dashboard(igniter, robot_module) do
+      case BB.LiveView.Igniter.add_dashboard(igniter, robot_module) do
+        {igniter, :added} ->
+          Igniter.add_notice(igniter, """
+          bb_liveview gave #{inspect(robot_module)} a `dashboard` section to change as you
+          like. To drive the robot from it, write a pair of drive functions and add
+          a `drive` panel to a screen; see `BB.LiveView.Drive`.
+          """)
+
+        {igniter, _declared_or_skipped} ->
+          igniter
       end
     end
 

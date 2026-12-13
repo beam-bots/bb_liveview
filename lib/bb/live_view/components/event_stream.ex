@@ -876,7 +876,8 @@ defmodule BB.LiveView.Components.EventStream do
 
     seconds = ((now - topic.first_at) / 1000) |> max(1) |> min(@rate_window_s)
 
-    case count / seconds do
+    # Rounded before choosing a format, so 9.97 is "10/s" rather than "10.0/s".
+    case Float.round(count / seconds, 1) do
       rate when rate == 0 -> "—"
       rate when rate < 10 -> "#{:erlang.float_to_binary(rate, decimals: 1)}/s"
       rate -> "#{round(rate)}/s"

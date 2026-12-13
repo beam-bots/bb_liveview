@@ -79,6 +79,7 @@ panel draws itself in one.
 - Cells sit side by side, each at least 140 pixels wide, divided by a rule,
   and wrap onto more rows when the panel is narrow. Each takes `:if` and
   `:for`, so a cell can be left out or repeated.
+- The body scrolls when its content is taller than the panel.
 
 Wrap it in a plain element, as above: a LiveComponent's root has to be an
 HTML tag, and the dashboard takes that element out of the layout.

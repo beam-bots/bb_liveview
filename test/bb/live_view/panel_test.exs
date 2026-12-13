@@ -74,6 +74,22 @@ defmodule BB.LiveView.PanelTest do
       refute has_element?(view, panel(@bus))
       refute Map.has_key?(watches(view), @bus)
     end
+
+    # A panel announces its watch with a message to the dashboard, so an
+    # update that ran just before its screen went can announce it just
+    # after, when there is no panel left to hand messages to.
+    test "isn't watched again by an announcement that arrives after its screen went", %{
+      conn: conn
+    } do
+      view = live_readings(conn)
+      %{target: target, topics: topics, interval: interval} = Map.fetch!(watches(view), @bus)
+
+      view |> element("[data-role=screen-tab][data-screen=events]") |> render_click()
+      send(view.pid, {Panel, :watch, @bus, target, {topics, interval}})
+      render(view)
+
+      refute Map.has_key?(watches(view), @bus)
+    end
   end
 
   describe "a panel coming back on screen" do

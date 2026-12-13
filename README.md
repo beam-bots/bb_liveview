@@ -33,7 +33,16 @@ Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) 
 
 ## Installation
 
-Add `bb_liveview` to your dependencies in `mix.exs`:
+The quickest way is the installer, which mounts the dashboard, serves its
+assets and gives the robot a `dashboard` section to start from (add
+`--drive` for a drive panel):
+
+```sh
+mix igniter.install bb_liveview
+```
+
+Or add `bb_liveview` to your dependencies in `mix.exs` and follow the Quick
+Start:
 
 ```elixir
 def deps do
@@ -221,7 +230,7 @@ end
 
 Ticks stop arriving if the browser goes away, so `publish` should keep the robot moving only briefly after each one. See `BB.LiveView.Drive`.
 
-Before 0.7.0 the drive was the `:drive` option of `bb_dashboard`. `mix igniter.upgrade bb_liveview` moves it into the robot's `dashboard` section for you.
+Before 0.7.0 the drive was the `:drive` option of `bb_dashboard`. `mix igniter.upgrade bb_liveview` moves it into the robot's `dashboard` section for you; see [Upgrade to 0.7](https://hexdocs.pm/bb_liveview/upgrade-to-0-7.html) to do it by hand.
 
 ### Cameras
 
@@ -271,21 +280,12 @@ View and edit runtime parameters:
 
 ## Styling
 
-The dashboard uses bundled CSS with CSS custom properties for theming, in a
-dark and a light theme. The toggle in the status strip sets `data-theme` on
-the root element and remembers the choice in the browser.
-
-To customise, override the custom properties for either theme in your own
-stylesheet:
-
-```css
-[data-theme="dark"] {
-  --bb-accent: #your-accent;
-  --bb-button: #your-button-colour;
-  --bb-ok: #your-ok-colour;
-  --bb-crit: #your-critical-colour;
-}
-```
+The dashboard brings its own stylesheet, with a dark and a light theme. The
+toggle in the status strip switches between them and remembers the choice in
+the browser. The page loads only that stylesheet, so a stylesheet of your
+own doesn't reach it. A panel of your own is styled with the dashboard's
+`bb-` classes and `var(--bb-*)` colours, which follow the theme; see
+[Panel Components](https://hexdocs.pm/bb_liveview/panel-components.html).
 
 The dashboard names Atkinson Hyperlegible Next and Mono as its fonts but
 doesn't bundle them; install them, or it falls back to the system's.
@@ -307,15 +307,19 @@ Visit `http://localhost:4000` to see the dashboard with a simulated WidowX-200 s
 
 - Elixir ~> 1.19
 - Phoenix LiveView ~> 1.0
-- A robot module using the BB DSL
+- `bb` ~> 0.38, and a robot module using its DSL
 
 ## Documentation
 
 - [Your First Dashboard](https://hexdocs.pm/bb_liveview/01-your-first-dashboard.html) - getting started tutorial
 - [Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html) - declaring screens and panels
+- [Write Your Own Panel](https://hexdocs.pm/bb_liveview/write-a-custom-panel.html) - a panel module of your own, with `BB.LiveView.Panel`
+- [Upgrade to 0.7](https://hexdocs.pm/bb_liveview/upgrade-to-0-7.html) - moving `drive:` into the robot, by hand
 - [Dashboard Screens and Layout](https://hexdocs.pm/bb_liveview/dashboard-screens.html) - how screens are laid out, and every compile-time check
+- [Panel Components](https://hexdocs.pm/bb_liveview/panel-components.html) - what a panel is given, the HEEx components, classes and colours
 - [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html) - camera previews over WebRTC
 - [How the dashboard's assets are served](https://hexdocs.pm/bb_liveview/how-dashboard-assets-are-served.html) - why they're served from the endpoint
+- [How Panels Get Their Messages](https://hexdocs.pm/bb_liveview/how-panels-get-their-messages.html) - watching topics, and the refresh rate
 - [`BB.LiveView.Dashboard` DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html) - every screen and panel option
 
 Full API documentation is available at [HexDocs](https://hexdocs.pm/bb_liveview).

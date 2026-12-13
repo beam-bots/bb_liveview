@@ -216,7 +216,7 @@ defmodule BB.LiveView.Components.EventStream do
                   aria-pressed={to_string(value.state == :only)}
                   phx-click="facet"
                   phx-value-facet={facet.facet}
-                  phx-value-value={value.value}
+                  value={value.value}
                   phx-value-mode="only"
                   phx-target={@myself}
                 >
@@ -232,7 +232,7 @@ defmodule BB.LiveView.Components.EventStream do
                   aria-pressed={to_string(value.state == :hide)}
                   phx-click="facet"
                   phx-value-facet={facet.facet}
-                  phx-value-value={value.value}
+                  value={value.value}
                   phx-value-mode="hide"
                   phx-target={@myself}
                 >

@@ -184,6 +184,23 @@ defmodule BB.LiveView.Components.EventStreamViewTest do
       assert count(view) == "4 messages"
     end
 
+    # The browser sends a clicked button's own `value` over any `phx-value-value`
+    # (an empty string when it has none); `render_click` doesn't, so the value
+    # has to be checked where the browser reads it.
+    test "carry their value as the buttons' own value", %{conn: conn, clock: clock} do
+      view = mount_host(conn, clock)
+      deliver_mixture(view)
+
+      values =
+        view
+        |> render()
+        |> Floki.parse_document!()
+        |> Floki.find("[data-facet=type] [data-value='Sensor.JointState'] button")
+        |> Enum.map(&Floki.attribute(&1, "value"))
+
+      assert values == [["Sensor.JointState"], ["Sensor.JointState"]]
+    end
+
     test "hide a value", %{conn: conn, clock: clock} do
       view = mount_host(conn, clock)
       deliver_mixture(view)

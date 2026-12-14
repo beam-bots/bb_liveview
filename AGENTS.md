@@ -57,14 +57,16 @@ verifier, because Spark verifiers only warn.
 
 `Dashboard.screens/2` is what the LiveView renders: the declared screens, or
 `default_screens/1` (Operate, plus Tune when the robot has parameters),
-followed by the fixed Events screen. `:events` is reserved.
+followed by the fixed Alarms screen (when `alarms?: true`) and Events
+screen. `:alarms` and `:events` are reserved.
 
 ### Dashboard (`lib/bb/live_view/dashboard_live.ex`)
 
 Main LiveView that:
 - Subscribes to robot PubSub channels (`:state_machine`, `:sensor`, `:param`, `:command`)
-- Renders the status strip (connection, screen tabs, `RunningCommands`,
-  `Safety`, theme toggle) and the screen named by `?screen=`
+- Renders the status strip (connection, screen tabs, the alarm count while
+  Alarmist is running, `RunningCommands`, `Safety`, theme toggle) and the
+  screen named by `?screen=`
 - Renders only the active screen, and on a split screen only the selected
   `main` panel (plus every `Cameras` panel, hidden, so it can stop its
   watches). Panel ids are `"<screen>-<type>"`, with `-2`, `-3`… for repeats.
@@ -89,6 +91,7 @@ Main LiveView that:
 | Parameters | `parameters.ex` | Runtime parameter editor |
 | Cameras | `cameras.ex` | Camera discovery and WebRTC previews |
 | Drive | `drive.ex` | Hold-to-drive, from a `drive` panel's `publish` and `stop` functions |
+| Alarms | `alarms.ex` | The Alarms screen's list, and `status/1`, the status strip's alarm count |
 
 Panels take their DSL selection as `only` (joints, commands, parameter
 groups, camera) or `filter` (event stream).
@@ -199,6 +202,31 @@ with no camera and no WebRTC: it reports each watch to the test, and the test
 plays the camera's half of the signalling (`to_browser/2`, `end_stream/1`).
 `BB.LiveView.WebRTCRobot` is a real robot with `BB.Camera.Synthetic`, for
 testing `BBCamera` against the real packages.
+
+### Alarms (`lib/bb/live_view/alarms.ex`)
+
+`BB.LiveView.Alarms` reads the node's OTP alarms from Alarmist, an optional
+dependency reached through `Module.concat/1`, so the package compiles
+without it. There is no fallback to SASL's `:alarm_handler`: without
+Alarmist's application running, `available?/0` is false, `subscribe/0`
+answers `:unavailable`, `DashboardLive` keeps `@alarms` at `nil`, and
+neither the Alarms screen nor the status strip's count appears. Alarmist's
+snapshot has no levels or set times, so levels come from asking
+`get_alarm_ids/1` level by level, and an alarm set before the page opened
+has `set_at: nil`.
+
+`DashboardLive` subscribes in `mount` and recognises changes in its
+catch-all `handle_info` by asking `Alarms.event/1`, the way it asks
+`Camera.stream_message?/1`. An alarm is the robot's own
+(`Alarm.belongs_to?/2`) when its type is a module beneath the robot's.
+The dashboard only shows alarms: acknowledging and silencing belong to
+`bb_alarmist`, which doesn't exist as a package yet.
+
+Alarmist can't be stopped cleanly once its handler is installed, so
+`AlarmsUnavailableTest` stands in for a node without it by stubbing
+`Alarms.subscribe/0` with Mimic, globally, and is not async. Alarmist
+reports an alarm it forgets (a removed managed alarm) with state
+`:unknown`, which `event/1` treats as a clear.
 
 ### Static Assets (`priv/static/`)
 
@@ -363,6 +391,7 @@ Key dependencies:
 - `bb` - Beam Bots core (robot DSL, runtime, PubSub)
 - `jason` - JSON encoding for JS communication
 - `bb_camera`, `bb_camera_webrtc` (optional) - cameras and their WebRTC previews
+- `alarmist` (optional) - the node's OTP alarms, for the Alarms screen and the status strip's count
 - `three` (npm) - 3D visualisation
 
 ## File Locations
@@ -379,6 +408,7 @@ Key dependencies:
 | Shared components | `lib/bb/live_view/components.ex` |
 | Layouts | `lib/bb/live_view/layouts.ex` |
 | Static plug | `lib/bb/live_view/plugs/static.ex` |
+| Alarms | `lib/bb/live_view/alarms.ex`, `lib/bb/live_view/alarms/alarm.ex` |
 | Camera contract | `lib/bb/live_view/camera.ex` |
 | Default camera implementation | `lib/bb/live_view/camera/bb_camera.ex` |
 | Camera player hook | `assets/js/hooks/camera_player.js` |

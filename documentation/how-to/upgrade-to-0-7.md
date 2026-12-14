@@ -213,6 +213,9 @@ can use.
   robot has parameters; or the ones the robot declares. The screen is in
   the URL, as `?screen=tune`.
 - The **event stream** has a screen of its own, **Events**, always the last.
+- With the optional [`alarmist`](https://hex.pm/packages/alarmist) in your
+  dependencies, an **Alarms** screen lists the node's active alarms, and
+  the status strip counts them.
 - The dashboard is **dark** unless switched to light, and remembers the
   choice in the browser.
 - The **safety pill** arms and disarms the robot, in place of the safety

@@ -48,9 +48,10 @@ share one large view with a tab for each, a `side` region, whose panels
 stack beside it, or both; or, with `layout: :grid`, a grid of `columns`
 columns in which each panel takes `span: {columns, rows}` cells.
 
-The status strip — safety, running commands — and the **Events** screen,
-always the last tab, can't be configured, so every Beam Bots dashboard
-behaves the same in an emergency.
+The status strip — safety, running commands — the **Alarms** screen, there
+while Alarmist is running (see `BB.LiveView.Alarms`), and the **Events**
+screen, always the last tab, can't be configured, so every Beam Bots
+dashboard behaves the same in an emergency.
 
 A robot without a `dashboard` section gets
 `BB.LiveView.Dashboard.default_screens/1`. Declaring any screen replaces
@@ -65,7 +66,8 @@ doesn't declare. Only the first problem is reported. The section imports
 
 ## dashboard
 The screens of the robot's `bb_liveview` dashboard. Declaring any
-replaces the default screens; the Events screen is always added last.
+replaces the default screens; the Alarms screen, while Alarmist is
+running, and the Events screen are always added after them.
 `BB.Unit` is imported, for `~u(...)` in panel options.
 
 
@@ -133,8 +135,8 @@ screen name
 
 A screen of the dashboard, shown as a tab in the status strip. Tabs are
 in the order screens are declared, and the first is shown first;
-`?screen=<name>` in the dashboard's URL opens another. `:events` is
-taken by the dashboard's own Events screen.
+`?screen=<name>` in the dashboard's URL opens another. `:alarms` and
+`:events` are taken by the dashboard's own Alarms and Events screens.
 
 A `:split` screen puts its panels in `main`, `side` or both. A `:grid`
 screen holds its panels directly, filled in row by row with each

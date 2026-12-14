@@ -17,7 +17,7 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   alias Spark.Dsl.{Entity, Transformer}
   alias Spark.Error.DslError
 
-  @reserved_screens [:events]
+  @reserved_screens [:alarms, :events]
 
   # Assigns the dashboard or `BB.LiveView.Panel` give every panel, which an
   # option of the same name would collide with.
@@ -60,7 +60,9 @@ defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
   end
 
   defp screen_errors(%Screen{name: name} = screen, _robot) when name in @reserved_screens,
-    do: [{screen, screen, "`#{inspect(name)}` is reserved for the dashboard's own Events screen"}]
+    do: [
+      {screen, screen, "`#{inspect(name)}` is reserved for one of the dashboard's own screens"}
+    ]
 
   defp screen_errors(%Screen{} = screen, robot),
     do:

@@ -6,6 +6,7 @@
 
 @import "./base.css";
 @import "./shell.css";
+@import "./components/alarms.css";
 @import "./components/cameras.css";
 @import "./components/commands.css";
 @import "./components/drive.css";

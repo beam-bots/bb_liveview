@@ -22,7 +22,9 @@ defmodule BB.LiveView.DashboardLive do
 
   import BB.LiveView.Components
 
+  alias BB.LiveView.Alarms
   alias BB.LiveView.Camera
+  alias BB.LiveView.Components.Alarms, as: AlarmsPanel
   alias BB.LiveView.Components.Cameras
   alias BB.LiveView.Components.Command
   alias BB.LiveView.Components.Drive
@@ -39,6 +41,7 @@ defmodule BB.LiveView.DashboardLive do
   @joint_state_throttle_ms 33
 
   @modules %{
+    alarms: AlarmsPanel,
     camera: Cameras,
     commands: Command,
     drive: Drive,
@@ -49,6 +52,7 @@ defmodule BB.LiveView.DashboardLive do
   }
 
   @titles %{
+    alarms: "Alarms",
     camera: "Camera",
     commands: "Commands",
     drive: "Drive",
@@ -81,15 +85,20 @@ defmodule BB.LiveView.DashboardLive do
       |> assign(:requested_screen, nil)
       |> assign(:panels, [])
       |> assign(:viewport, %{})
+      |> assign(:alarms, nil)
       |> assign_new(:ice_servers, fn -> [] end)
       |> put_watches(%{})
       |> put_private(:bb_joint_positions, %{})
       |> put_private(:bb_joint_flush_scheduled?, false)
 
-    if connected?(socket) do
-      subscribe_to_robot(robot_module)
-      send(self(), :load_robot_data)
-    end
+    socket =
+      if connected?(socket) do
+        subscribe_to_robot(robot_module)
+        send(self(), :load_robot_data)
+        subscribe_to_alarms(socket)
+      else
+        socket
+      end
 
     {:ok, socket}
   end
@@ -110,6 +119,7 @@ defmodule BB.LiveView.DashboardLive do
 
     screens =
       Dashboard.screens(robot,
+        alarms?: socket.assigns.alarms != nil,
         cameras?: Camera.discover(robot) != [],
         parameters?: has_parameters?(robot)
       )
@@ -265,12 +275,19 @@ defmodule BB.LiveView.DashboardLive do
   # The camera streams the Cameras panels watch from this process send it
   # their signalling and their end. What those messages look like is the
   # camera implementation's business, so they are recognised by asking it.
+  # Alarm changes, likewise, are recognised by asking `Alarms`.
   def handle_info(message, socket) do
-    if Camera.stream_message?(message) do
-      send_panels(socket, Cameras, {:stream_message, message})
-    end
+    case Alarms.event(message) do
+      nil ->
+        if Camera.stream_message?(message) do
+          send_panels(socket, Cameras, {:stream_message, message})
+        end
 
-    {:noreply, socket}
+        {:noreply, socket}
+
+      change ->
+        {:noreply, update(socket, :alarms, &Alarms.apply_event(&1, change))}
+    end
   end
 
   @impl Phoenix.LiveView
@@ -304,6 +321,7 @@ defmodule BB.LiveView.DashboardLive do
 
         <div class="bb-status-spacer"></div>
 
+        <AlarmsPanel.status :if={@alarms} alarms={@alarms} />
         <.live_component module={RunningCommands} id="running-commands" robot_module={@robot_module} />
         <.live_component module={Safety} id="safety" robot_module={@robot_module} />
 
@@ -336,6 +354,7 @@ defmodule BB.LiveView.DashboardLive do
             :for={instance <- @panels}
             instance={instance}
             robot_module={@robot_module}
+            alarms={@alarms}
             ice_servers={@ice_servers}
             style={"grid-column: span #{elem(instance.panel.span, 0)}; grid-row: span #{elem(instance.panel.span, 1)}"}
           />
@@ -376,6 +395,7 @@ defmodule BB.LiveView.DashboardLive do
                 :if={instance.rendered? or instance.module == Cameras}
                 instance={instance}
                 robot_module={@robot_module}
+                alarms={@alarms}
                 ice_servers={@ice_servers}
               />
             </div>
@@ -386,6 +406,7 @@ defmodule BB.LiveView.DashboardLive do
               :for={instance <- side_panels(@panels)}
               instance={instance}
               robot_module={@robot_module}
+              alarms={@alarms}
               ice_servers={@ice_servers}
             />
           </aside>
@@ -397,6 +418,7 @@ defmodule BB.LiveView.DashboardLive do
 
   attr(:instance, :map, required: true)
   attr(:robot_module, :atom, required: true)
+  attr(:alarms, :any, required: true)
   attr(:ice_servers, :list, required: true)
   attr(:style, :string, default: nil)
 
@@ -418,33 +440,35 @@ defmodule BB.LiveView.DashboardLive do
         id={@instance.id}
         title={@instance.title}
         robot_module={@robot_module}
-        {panel_assigns(@instance, @ice_servers)}
+        {panel_assigns(@instance, assigns)}
       />
     </section>
     """
   end
 
-  defp panel_assigns(%{panel: %Panel{type: :camera, camera: camera}} = instance, ice_servers),
-    do: [only: camera, ice_servers: ice_servers, visible: instance.rendered?]
+  defp panel_assigns(%{panel: %Panel{type: :camera, camera: camera}} = instance, assigns),
+    do: [only: camera, ice_servers: assigns.ice_servers, visible: instance.rendered?]
 
-  defp panel_assigns(%{panel: panel}, ice_servers), do: panel_assigns(panel, ice_servers)
+  defp panel_assigns(%{panel: panel}, assigns), do: panel_assigns(panel, assigns)
 
-  defp panel_assigns(%Panel{type: :commands, commands: commands}, _ice_servers),
+  defp panel_assigns(%Panel{type: :alarms}, assigns), do: [alarms: assigns.alarms]
+
+  defp panel_assigns(%Panel{type: :commands, commands: commands}, _assigns),
     do: [only: commands]
 
-  defp panel_assigns(%Panel{type: :custom, options: options}, _ice_servers), do: options
+  defp panel_assigns(%Panel{type: :custom, options: options}, _assigns), do: options
 
-  defp panel_assigns(%Panel{type: :drive} = panel, _ice_servers), do: [drive: panel]
+  defp panel_assigns(%Panel{type: :drive} = panel, _assigns), do: [drive: panel]
 
-  defp panel_assigns(%Panel{type: :event_stream, filter: filter}, _ice_servers),
+  defp panel_assigns(%Panel{type: :event_stream, filter: filter}, _assigns),
     do: [filter: filter]
 
-  defp panel_assigns(%Panel{type: :joints, joints: joints}, _ice_servers), do: [only: joints]
+  defp panel_assigns(%Panel{type: :joints, joints: joints}, _assigns), do: [only: joints]
 
-  defp panel_assigns(%Panel{type: :parameters, groups: groups}, _ice_servers),
+  defp panel_assigns(%Panel{type: :parameters, groups: groups}, _assigns),
     do: [only: groups]
 
-  defp panel_assigns(%Panel{}, _ice_servers), do: []
+  defp panel_assigns(%Panel{}, _assigns), do: []
 
   defp main_panels(panels), do: Enum.filter(panels, &(&1.region == :main))
   defp side_panels(panels), do: Enum.filter(panels, &(&1.region == :side))
@@ -679,6 +703,13 @@ defmodule BB.LiveView.DashboardLive do
       rescue
         ArgumentError -> :ok
       end
+    end
+  end
+
+  defp subscribe_to_alarms(socket) do
+    case Alarms.subscribe() do
+      {:ok, alarms} -> assign(socket, :alarms, alarms)
+      :unavailable -> socket
     end
   end
 

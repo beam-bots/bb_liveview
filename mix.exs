@@ -123,6 +123,10 @@ defmodule BB.LiveView.MixProject do
     [
       {:bb, bb_dep("~> 0.38")},
 
+      # Alarms. Optional: without it the dashboard has no Alarms screen.
+      # See `BB.LiveView.Alarms`.
+      optional(:alarmist, "~> 0.4"),
+
       # Cameras and their previews. Both are optional: without `bb_camera` a
       # robot has no cameras to show, and without `bb_camera_webrtc` the
       # Cameras tab explains how to enable previews. See

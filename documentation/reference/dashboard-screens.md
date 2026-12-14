@@ -15,8 +15,9 @@ screens, see
 ## The page
 
 Every dashboard has a status strip across the top: the robot's name, the
-connection status, a tab for each screen, the running commands, the safety
-pill and the light/dark toggle. Below it is the screen whose tab is selected.
+connection status, a tab for each screen, the alarm count (while Alarmist
+is running), the running commands, the safety pill and the light/dark
+toggle. Below it is the screen whose tab is selected.
 Only that screen is rendered; leaving it removes its panels, and coming back
 usually mounts them again, with no history of what they missed.
 
@@ -24,6 +25,7 @@ usually mounts them again, with no history of what they missed.
 |---|---|
 | The robot's declared screens, in the order they are declared | When the robot has a `dashboard` section |
 | **Operate**, then **Tune** | When it doesn't (see [Default screens](#default-screens)) |
+| **Alarms** | While Alarmist is running (see [The Alarms screen](#the-alarms-screen)) |
 | **Events** | Always, last |
 
 The first screen is shown first. `?screen=<name>` opens another, matched
@@ -34,7 +36,7 @@ an unknown name opens the first screen.
 
 | Option | Default | |
 |---|---|---|
-| `name` | required | Unique among the robot's screens. `:events` is taken. |
+| `name` | required | Unique among the robot's screens. `:alarms` and `:events` are taken. |
 | `title` | the name in words | The tab's label. `:kitchen_sink` is "Kitchen sink"; the rest of the name is lowercased, so `:ros_bridge` is "Ros bridge". |
 | `layout` | `:split` | `:split` or `:grid`. |
 | `columns` | 4 | `:grid` screens only. |
@@ -84,6 +86,21 @@ The status strip wraps onto more lines, but the screen tabs stay on one, so
 a dashboard with many screens can run off the edge of a narrow window. The
 parameter editor, the event stream and sensor readings rearrange themselves
 to the width they are given, wherever they are placed.
+
+## The Alarms screen
+
+A one-column grid listing the node's active alarms: the robot's own first,
+under "This robot", then the rest of the node's, each group most severe
+first and then longest set. An alarm is the robot's own when its id is a
+module beneath the robot's module, or a tuple starting with one. Each shows
+its level, its name and arguments, its description, and how long it has
+been set, which is unknown for an alarm set before the page opened.
+
+It is there only while [Alarmist](https://hex.pm/packages/alarmist), an
+optional dependency, is running, and so is the alarm count in the status
+strip, which links to it. Like the Events screen, it can't be changed,
+removed or replaced. It shows alarms; it has no way to clear them, since
+an alarm is cleared by whatever set it.
 
 ## The Events screen
 
@@ -152,7 +169,7 @@ Spark's own path and message.
 | Problem | Message |
 |---|---|
 | Two screens with one name | there is already a screen named `:name` |
-| A screen called `:events` | `:events` is reserved for the dashboard's own Events screen |
+| A screen called `:alarms` or `:events` | `:alarms` (or `:events`) is reserved for one of the dashboard's own screens |
 | `main` or `side` on a grid | a `:grid` screen holds panels directly, not `main` or `side` |
 | A grid with no panels | a `:grid` screen needs at least one panel |
 | A span wider than the grid | `span` is 5 columns wide, but the screen has 4 |

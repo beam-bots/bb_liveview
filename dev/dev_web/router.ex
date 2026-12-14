@@ -17,6 +17,8 @@ defmodule DevWeb.Router do
     plug :put_secure_browser_headers
   end
 
+  forward "/__dev/alarms", DevWeb.Alarms
+
   scope "/" do
     pipe_through :browser
     bb_dashboard "/", robot: Dev.TestRobot

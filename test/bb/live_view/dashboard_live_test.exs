@@ -45,11 +45,12 @@ defmodule BB.LiveView.DashboardLiveTest do
   end
 
   describe "default screens" do
-    test "a robot without parameters gets Operate and Events", %{conn: conn} do
+    test "a robot without parameters gets Operate, Alarms and Events", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has("[data-role=screen-tab]", count: 2)
+      |> assert_has("[data-role=screen-tab]", count: 3)
       |> assert_has("[data-role=screen-tab][data-screen=operate]", text: "Operate")
+      |> assert_has("[data-role=screen-tab][data-screen=alarms]", text: "Alarms")
       |> assert_has("[data-role=screen-tab][data-screen=events]", text: "Events")
       |> refute_has("[data-role=screen-tab][data-screen=tune]")
     end
@@ -103,10 +104,11 @@ defmodule BB.LiveView.DashboardLiveTest do
       :ok
     end
 
-    test "replace the defaults, with Events last", %{conn: conn} do
+    test "replace the defaults, with Alarms and Events last", %{conn: conn} do
       conn
       |> visit("/dashboard_robot")
-      |> assert_has("[data-role=screen-tab]", count: 3)
+      |> assert_has("[data-role=screen-tab]", count: 4)
+      |> assert_has("[data-role=screen-tab][data-screen=alarms]", text: "Alarms")
       |> assert_has("[data-role=screen-tab][data-screen=operate]", text: "Operate")
       |> assert_has("[data-role=screen-tab][data-screen=monitor]", text: "Wall")
       |> assert_has("[data-role=screen-tab][data-screen=events]", text: "Events")
@@ -206,5 +208,70 @@ defmodule BB.LiveView.DashboardLiveTest do
       velocities: [],
       efforts: []
     )
+  end
+
+  # Alarms belong to the node, and other tests set them too, so these look
+  # for their own alarm rather than counting.
+  describe "alarms" do
+    setup do
+      id = {BB.LiveView.TestRobot.Alarms.Overheat, :"joint_#{System.unique_integer([:positive])}"}
+      on_exit(fn -> :alarm_handler.clear_alarm(id) end)
+      {:ok, id: id, argument: Atom.to_string(elem(id, 1))}
+    end
+
+    test "still shows an alarm whose id doesn't start with an atom", %{conn: conn} do
+      id = {"probe", System.unique_integer([:positive])}
+      on_exit(fn -> :alarm_handler.clear_alarm(id) end)
+      :alarm_handler.set_alarm({id, "odd"})
+
+      conn
+      |> visit("/robot?screen=alarms")
+      |> assert_has("[data-role=alarm-name]", text: inspect(id), timeout: 1_000)
+    end
+
+    test "the status strip counts them and links to the Alarms screen", %{conn: conn, id: id} do
+      :alarm_handler.set_alarm({id, "too hot"})
+
+      conn
+      |> visit("/robot")
+      |> assert_has(".bb-status-strip [data-role=alarm-status][href='?screen=alarms']",
+        text: "alarm",
+        timeout: 1_000
+      )
+      |> click_link("[data-role=alarm-status]", "alarm")
+      |> assert_has("[data-role=screen][data-screen=alarms]")
+    end
+
+    test "lists the robot's own alarms with their argument and description", %{
+      conn: conn,
+      id: id,
+      argument: argument
+    } do
+      :alarm_handler.set_alarm({id, "too hot"})
+
+      conn
+      |> visit("/robot?screen=alarms")
+      |> assert_has("[data-role=alarm-group]", text: "This robot", timeout: 1_000)
+      |> assert_has("[data-role=alarm] [data-role=alarm-name]", text: "Overheat {#{argument}}")
+      |> assert_has("[data-role=alarm] [data-role=alarm-description]", text: "too hot")
+    end
+
+    test "shows alarms as they are set and cleared", %{conn: conn, id: id, argument: argument} do
+      session = visit(conn, "/robot?screen=alarms")
+      :alarm_handler.set_alarm({id, "too hot"})
+
+      session =
+        assert_has(session, "[data-role=alarm-name]",
+          text: "Overheat {#{argument}}",
+          timeout: 1_000
+        )
+
+      :alarm_handler.clear_alarm(id)
+
+      refute_has(session, "[data-role=alarm-name]",
+        text: "Overheat {#{argument}}",
+        timeout: 1_000
+      )
+    end
   end
 end

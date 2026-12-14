@@ -83,11 +83,11 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.bb-dashboard a:not(.bb-segment, .bb-button) {
+.bb-dashboard a:not(.bb-segment, .bb-button, .bb-alarm-status) {
   color: var(--bb-accent);
 }
 
-.bb-dashboard a:not(.bb-segment, .bb-button):hover {
+.bb-dashboard a:not(.bb-segment, .bb-button, .bb-alarm-status):hover {
   color: var(--bb-teal);
 }
 

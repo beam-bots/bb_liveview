@@ -32,7 +32,8 @@ defmodule BB.LiveView.Dashboard.Panel do
   ]
 
   @type type ::
-          :camera
+          :alarms
+          | :camera
           | :commands
           | :custom
           | :drive

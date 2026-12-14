@@ -16,6 +16,11 @@ defmodule BB.LiveView.DashboardTest do
                DashboardRobot |> Dashboard.screens() |> Enum.map(& &1.name)
     end
 
+    test "puts Alarms between the declared screens and Events when there are alarms" do
+      assert [:operate, :monitor, :alarms, :events] =
+               DashboardRobot |> Dashboard.screens(alarms?: true) |> Enum.map(& &1.name)
+    end
+
     test "keeps the panels of each region in order" do
       [operate | _] = Dashboard.screens(DashboardRobot)
 
@@ -63,6 +68,11 @@ defmodule BB.LiveView.DashboardTest do
 
       assert [:visualisation, :camera] = Enum.map(operate.main.panels, & &1.type)
       assert [:commands, :joints] = Enum.map(operate.side.panels, & &1.type)
+    end
+
+    test "puts Alarms before Events when there are alarms" do
+      assert [%Screen{name: :operate}, %Screen{name: :alarms}, %Screen{name: :events}] =
+               Dashboard.screens(BB.LiveView.CommandRobot, alarms?: true)
     end
 
     test "works for a module that isn't a robot at all" do
@@ -211,6 +221,10 @@ defmodule BB.LiveView.DashboardTest do
 
     test "refuses a screen named events" do
       assert_dsl_error("screen :events do\n main do\n joints()\n end\n end", "reserved")
+    end
+
+    test "refuses a screen named alarms" do
+      assert_dsl_error("screen :alarms do\n main do\n joints()\n end\n end", "reserved")
     end
 
     test "refuses a panel module's options that don't suit its schema" do

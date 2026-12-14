@@ -17,8 +17,9 @@ each, in the robot module itself.
 
 Every dashboard has a status strip across the top — the robot's name, the
 connection status, the screen tabs, the running commands, the safety pill
-and the light/dark toggle — and an **Events** screen at the end. Neither can
-be configured, so every Beam Bots dashboard behaves the same way when you
+and the light/dark toggle — and an **Events** screen at the end, with an
+**Alarms** screen before it when Alarmist is running. None of them can be
+configured, so every Beam Bots dashboard behaves the same way when you
 need to disarm it in a hurry.
 
 Everything between them is yours. `mix igniter.install bb_liveview` gives
@@ -92,8 +93,8 @@ end
 ```
 
 A screen's tab is labelled with its name in words — `:kitchen_sink` is
-"Kitchen sink" — unless you give it a `title`. `:events` is taken by the
-Events screen.
+"Kitchen sink" — unless you give it a `title`. `:alarms` and `:events` are
+taken by the Alarms and Events screens.
 
 ## Step 4: Declare a grid screen
 

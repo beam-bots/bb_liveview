@@ -72,19 +72,41 @@ children = [
 ]
 ```
 
-The igniter installer mounts the dashboard, adds the asset plug to the
-endpoint and gives the robot a `dashboard` section to start from (and
-bootstraps a minimal Phoenix app if the project has none). It doesn't
-supervise the robot: `mix igniter.install bb` does that, or add it to
-`children` yourself. `--drive` adds a `drive` panel and a stub
-`{Robot}.Drive` for it to call. Running it again changes nothing:
+If you mount it by hand, also add `:bb_liveview` to `import_deps` in
+`.formatter.exs`; without it, `mix format` adds brackets to `bb_dashboard`
+and the `dashboard` DSL.
+
+The igniter installer does all of this except supervising the robot: it
+mounts the dashboard, adds the asset plug, imports the formatter rules and
+gives the robot a `dashboard` section to start from. `mix igniter.install
+bb` supervises the robot, or add it to `children` yourself.
 
 ```bash
 mix igniter.install bb_liveview --path /robot --robot MyApp.Robot
 ```
 
-Upgrading from 0.6, `mix igniter.upgrade bb_liveview` moves a router's
-`drive:` into a `drive` panel.
+- `--robot` defaults to `{AppPrefix}.Robot` and `--path` to `/`.
+- In a project with no router it asks before bootstrapping Phoenix, so pass
+  `--auto-phoenix` when running it non-interactively; otherwise it only
+  prints the router snippet.
+- `--drive` adds a `drive` panel and a stub `{Robot}.Drive` for it to call.
+- Running it again changes nothing. It never changes an existing
+  `dashboard` section, or a router that already mounts the robot.
+- The section it writes always has a `camera()` panel and a Tune screen
+  with `parameters()`. Remove them if the robot has no cameras or
+  parameters.
+
+Upgrading from 0.6, run `mix igniter.upgrade bb bb_liveview`, because 0.7
+needs `bb` 0.38 (use `bb_liveview@0.7` if `mix.exs` pins `~> 0.6.0`). For
+each `bb_dashboard` with `drive:`, it gives the robot the installer's
+`dashboard` section with that `drive` panel and takes `drive:` out of the
+router. Where it can't (the robot already has a `dashboard` section, the
+code isn't written out literally, or the robot is mounted with different
+drives), it leaves the code alone and prints what to add.
+
+Optional packages go in your own deps: `{:bb_camera, "~> 0.3"}` to list
+cameras, `{:bb_camera_webrtc, "~> 0.1"}` to preview them, and
+`{:alarmist, "~> 0.4"}` for the Alarms screen.
 
 ## Options
 
@@ -106,18 +128,29 @@ scope "/" do
 end
 ```
 
-Joint sliders stay disabled until you arm the robot from the safety pill,
-and a command can only run in the states it allows; this is the running
-robot's safety state, not a dashboard setting. Control of a `drive` panel
-can only be taken while the robot is armed, and a disarm releases it and
-calls `stop`.
+The `live_session` is named after the robot, so each robot can be mounted
+only once per router. Don't put `bb_dashboard` inside your own
+`live_session` block: Phoenix doesn't allow nested sessions, and your
+`on_mount` hooks wouldn't apply to it. Protect it with pipelines, such as
+`pipe_through [:browser, :require_admin]`.
+
+Joint sliders stay disabled until you arm the robot from the safety pill.
+A command runs only in the states its `allowed_states` names, and the
+dashboard never runs one while the robot is disarming or in error, even if
+`allowed_states` includes `:error`; run recovery commands from code. In
+error, the safety pill offers *Force disarm*, with a confirmation step,
+instead of *Disarm*. All of this is the running robot's safety state, not a
+dashboard setting.
 
 ## Screens
 
 A robot without a `dashboard` section gets **Operate** and, when it has
 parameters, **Tune**. A `dashboard` section replaces them with exactly the
-screens it declares. The status strip and the **Events** screen are always
-there and can't be configured.
+screens it declares. The status strip (the robot's name and connection, a
+tab per screen, the alarm count, the running commands, the safety pill and
+a light/dark toggle) and the **Events** screen are always there and can't be
+configured, and so is an **Alarms** screen while the optional `alarmist` is
+running. `:alarms` and `:events` can't be used as screen names.
 
 ```elixir
 defmodule MyApp.Robot do
@@ -151,17 +184,67 @@ defmodule MyApp.Robot do
 end
 ```
 
-- A `:split` screen (the default) puts panels in `main` (several become
-  tabs) and `side`; a `:grid` screen holds panels directly, each spanning
-  `span: {columns, rows}`.
+- A `:split` screen (the default) puts every panel in `main` (several
+  become tabs) or `side`. A `:grid` screen has no regions and holds panels
+  directly, each spanning `span: {columns, rows}`; `columns` (default 4)
+  and `span` are only for grids, and a span can't be wider than `columns`.
+- A screen's tab label is its name in words (`:arm_status` is "Arm status")
+  unless `title` is given. Tabs follow declaration order and the first is
+  shown first. The screen is in the URL: `/robot?screen=monitor` opens
+  `:monitor`, matched by name, not title; an unknown name opens the first.
 - Panels: `visualisation`, `camera`, `commands`, `joints`, `parameters`,
-  `drive`, `event_stream`, and `panel` for a panel module.
-- Compiling the robot checks the layout, and that every joint, command,
-  sensor and parameter group a panel names exists. Only the first problem is
-  reported.
+  `drive`, `event_stream`, and `panel` for a panel module. Every panel takes
+  `title:`, which is also its tab label in `main`.
+- `joints [:a, :b]` shows those movable joints in that order. `commands
+  [:x, :y]` chooses which commands appear but not their order: they stay
+  grouped by category, alphabetically within each. `parameters [:g,
+  [:servos, :left]]` takes top-level group names, nested paths or bridge
+  names declared in the robot's `parameters` section; only `parameters()`
+  (all) shows groups that components register at runtime. `event_stream
+  filter: [:command]` keeps only paths beginning with those roots.
+- Ready-made panels for common sensor messages: `panel
+  {BB.LiveView.Panel.BatteryState | Imu | PowerState | Range, sensor:
+  :name}`. All take `refresh_rate` (default `~u(5 hertz)`), and all but
+  `Imu` take `window` (seconds of sparkline history, default 60). Check
+  these before writing your own.
+- Compiling the robot checks the layout; that every joint (movable only),
+  command, sensor and parameter group or bridge a panel names exists; and a
+  panel module's options against its `options_schema/0` if the module is
+  already compiled. Drive functions are only looked up when the panel is
+  shown, and an `event_stream` filter isn't checked. Only the first problem
+  is reported.
+- The Events screen comes last and shows every message unfiltered. For a
+  filtered stream, put `event_stream filter: [...]` on a screen of your own.
+- **Alarms** need `{:alarmist, "~> 0.4"}` in your deps. While Alarmist's
+  application is running (checked when the page connects), the dashboard
+  adds an Alarms screen and an alarm count to the status strip. The screen
+  lists every OTP alarm on the node, the robot's own first: those whose id
+  is a module beneath the robot's, such as `MyApp.Robot.Alarms.Overheat` or
+  `{MyApp.Robot.Alarms.Overheat, :shoulder}`, so name your alarm ids that
+  way. It only shows alarms; whatever set one clears it through
+  `:alarm_handler`.
+
+## Driving
+
+A `drive` panel's `publish` and `stop` are `{module, function}` pairs:
+
+- While a key or the on-screen pad is held, `publish(robot, throttle, turn)`
+  is called `rate` times a second (an integer, default 20), and
+  `stop(robot)` when they are all released or control is let go. Throttle
+  and turn are in -1..1, multiplied by `throttle_scale` and `turn_scale`
+  (default 1.0). Throttle is positive forwards, turn positive to the left.
+- **Make `publish` stop by itself.** Ticks come from the browser: if it
+  hangs, disconnects or is closed, they stop and `stop` may never be
+  called. Each tick should keep the robot moving only briefly, such as a
+  velocity command with a short `duration:`. `publish` runs in the
+  dashboard's LiveView process, so keep it fast.
+- Control can only be taken while the robot is armed. A disarm releases it
+  and calls `stop`, and arming again doesn't give it back.
+- The functions are looked up when the panel is shown, not when the robot
+  compiles; a panel whose functions don't exist says so and is disabled.
 - Driving belongs to the robot: every dashboard for a robot with a `drive`
   panel can drive it. Restrict who can open the dashboard with the router's
-  pipelines; the drive functions are given only the robot.
+  pipelines; the drive functions never learn who is driving.
 
 ## Writing a panel
 
@@ -190,11 +273,42 @@ defmodule MyAppWeb.CellPanel do
 end
 ```
 
+- `use BB.LiveView.Panel` already does `use Phoenix.LiveComponent` and
+  imports `BB.LiveView.Components`; don't add either. Keep `<.panel>`
+  inside a plain `<div>`: a LiveComponent's root must be an HTML tag.
+- Options are validated against `options_schema/0` (a `Spark.Options`
+  schema), and the validated options, defaults included, become assigns.
+  Without a schema, any options are accepted. The check runs when the robot
+  compiles only if the panel module is compiled by then; one in the web app
+  (usually compiled after the robot), or defined later in the robot's file,
+  is checked when the dashboard shows it, and shows the error in its place.
+  Only a `sensor` option is checked against the robot.
 - It is given `@id`, `@title`, `@robot_module`, its options, and
   `@message`/`@messages`: the newest message on the topics it watches
   (`topics/1`, or else its `path` or `sensor` option), at most
   `refresh_rate` times a second. Only topics beneath `[:sensor]`,
-  `[:param]`, `[:command]` and `[:state_machine]` can be watched.
+  `[:param]`, `[:command]` and `[:state_machine]` can be watched. In
+  `topics/1`, build a sensor's topic with
+  `BB.LiveView.Panel.sensor_topic(assigns.robot_module, sensor)`: a sensor
+  on a link or joint publishes beneath its full path from the root link.
+- `refresh_rate` defaults to 5 Hz and is a unit, `refresh_rate: ~u(2
+  hertz)` (the `dashboard` section imports `BB.Unit`); a bare number is
+  rejected. A panel only accepts it if its schema includes it:
+  `sensor_options/0` does, and a schema of your own can add
+  `BB.LiveView.Panel.refresh_rate_option()` (and `window_option()` for
+  sparklines).
+- Build it from the imported components rather than raw HTML:
+  - `<.panel title message waiting>`, with `:action` (header controls) and
+    `:cell label` slots. Given `message`, it shows `waiting` until the first
+    message arrives, and `:let` gets the message's *payload*, not the
+    `BB.Message`.
+  - `<.value value unit fractional_digits format>`.
+  - `<.sparkline id value sample window min max>`. `id` must be unique on
+    the page, and `sample` must change with each message, such as
+    `@message.monotonic_time`. The browser keeps the history, so it starts
+    again on every page load.
+  - `<.button variant>`, `<.badge variant>`, `<.spinner>`, `<.empty_state
+    message>` and `<.error_message message>`.
 - Options can't be named `event`, `id`, `message`, `messages`, `module`,
   `myself`, `robot_module` or `title`.
 - A panel that defines `update/2` must hand what it doesn't handle,
@@ -270,6 +384,8 @@ that also implements `BB.Camera` — and previews it over WebRTC with
   pill share one process; use `start_async/3` for slow work.
 - **Don't add a stylesheet or JavaScript hook for a panel.** The dashboard's
   page loads only its own; use the `bb-` classes and `var(--bb-*)` colours.
+- **Don't hard-code colours.** The theme is dark by default and each browser
+  can switch to light; only `var(--bb-*)` colours follow the toggle.
 - **Don't serve the assets through the router/`:browser` pipeline.** The
   `Plug.Static` for `/__bb_assets__` belongs in the endpoint ahead of
   `Plug.Session`, or the CSRF check 403s the script.
@@ -286,7 +402,11 @@ that also implements `BB.Camera` — and previews it over WebRTC with
   [Your First Dashboard](https://hexdocs.pm/bb_liveview/01-your-first-dashboard.html),
   [Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html),
   [Write Your Own Panel](https://hexdocs.pm/bb_liveview/write-a-custom-panel.html),
-  [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html) and
-  the [`BB.LiveView.Dashboard` DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html)
+  [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html),
+  [Dashboard Screens](https://hexdocs.pm/bb_liveview/dashboard-screens.html),
+  [Panel Components](https://hexdocs.pm/bb_liveview/panel-components.html)
+  (the components, `bb-` classes and colours),
+  [How Panels Get Their Messages](https://hexdocs.pm/bb_liveview/how-panels-get-their-messages.html)
+  and the [`BB.LiveView.Dashboard` DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html)
 - `bb`'s rules (`mix usage_rules.sync <file> bb:all`) and the
   [bb docs](https://hexdocs.pm/bb)

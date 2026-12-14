@@ -111,8 +111,10 @@ need to check. Cells sit side by side, and wrap when the panel is narrow.
 
 `<.value>` shows a reading as a large number with its unit, in the
 dashboard's locale. `<.sparkline>` draws its recent history: the browser
-keeps it, adding a point each time `sample` changes, so it starts empty
-when the page loads.
+keeps it, adding a point each time `sample` changes, so when the page loads
+it holds only the current reading. It shows 60 seconds unless given
+`window`. To let the robot choose, add `BB.LiveView.Panel.window_option()`
+to the schema and pass it on as `window={@window}`.
 
 ## Step 4: Add options of your own
 
@@ -199,11 +201,32 @@ starts from `nil`. But LiveView can bring back a panel it hasn't finished
 removing with the assigns it had. Either way, the panel sees only messages
 published after it came back.
 
-## Step 6: Watch more than one topic
+## Step 6: Watch a topic that isn't a sensor's
 
-To watch topics other than one sensor's, define `topics/1`. It is given the
-panel's assigns and returns the paths to watch. `@messages` holds the
-newest message on each, keyed by the path it was published on:
+Give the panel a `path` option, and it watches that path instead:
+
+```elixir
+@impl BB.LiveView.Panel
+def options_schema do
+  [
+    path: [type: {:list, :atom}, required: true, doc: "The path to watch."],
+    refresh_rate: BB.LiveView.Panel.refresh_rate_option()
+  ]
+end
+```
+
+```elixir
+panel {MyAppWeb.StatePanel, path: [:state_machine]}, title: "State"
+```
+
+Unlike `sensor`, `path` isn't checked against the robot when it compiles.
+
+## Step 7: Watch more than one topic
+
+To watch more than one topic, define `topics/1`. It is given the panel's
+assigns and returns the paths to watch. `@messages` holds the newest
+message on each path the panel has been handed, keyed by that path, so a
+topic that is a prefix can give several:
 
 ```elixir
 defmodule MyAppWeb.BusesPanel do
@@ -250,7 +273,7 @@ dashboard's process, so the subscription would be the dashboard's.
 Unlike `sensor`, the names in a list option aren't checked against the
 robot's sensors when the robot compiles.
 
-## Step 7: Do slow work without stopping the dashboard
+## Step 8: Do slow work without stopping the dashboard
 
 Every panel runs in the dashboard's LiveView process, alongside the status
 strip and its safety pill. A `handle_event/3` that waits on something slow

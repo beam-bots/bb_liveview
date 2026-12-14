@@ -44,8 +44,8 @@ Declares the screens of a robot's dashboard.
 
 Each `screen` is a tab in the dashboard's status strip, in the order they
 are declared. A screen is either split into a `main` region, whose panels
-share one large view with a tab for each, and a `side` region, whose
-panels stack beside it; or, with `layout: :grid`, a grid of `columns`
+share one large view with a tab for each, a `side` region, whose panels
+stack beside it, or both; or, with `layout: :grid`, a grid of `columns`
 columns in which each panel takes `span: {columns, rows}` cells.
 
 The status strip — safety, running commands — and the **Events** screen,
@@ -140,6 +140,9 @@ A `:split` screen puts its panels in `main`, `side` or both. A `:grid`
 screen holds its panels directly, filled in row by row with each
 panel's `span`. A row is never shorter than its tallest panel, and rows
 stretch to fill the screen when there's room.
+
+Panels written directly in `screen` are only for `:grid` screens; on a
+`:split` screen they go in `main` or `side`.
 
 
 ### Nested DSLs
@@ -281,8 +284,8 @@ camera()
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-main-camera-title){: #dashboard-screen-main-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Camera" unless given, or a named camera's name in words, such as "Head camera". |
 | [`span`](#dashboard-screen-main-camera-span){: #dashboard-screen-main-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-camera-title){: #dashboard-screen-main-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -327,8 +330,8 @@ commands [:home, :stow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-main-commands-title){: #dashboard-screen-main-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Commands" unless given. |
 | [`span`](#dashboard-screen-main-commands-span){: #dashboard-screen-main-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-commands-title){: #dashboard-screen-main-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -367,8 +370,8 @@ drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
 | [`rate`](#dashboard-screen-main-drive-rate){: #dashboard-screen-main-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
 | [`throttle_scale`](#dashboard-screen-main-drive-throttle_scale){: #dashboard-screen-main-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
 | [`turn_scale`](#dashboard-screen-main-drive-turn_scale){: #dashboard-screen-main-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
+| [`title`](#dashboard-screen-main-drive-title){: #dashboard-screen-main-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Drive" unless given. |
 | [`span`](#dashboard-screen-main-drive-span){: #dashboard-screen-main-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-drive-title){: #dashboard-screen-main-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -404,8 +407,8 @@ event_stream filter: [:command, :state_machine]
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`filter`](#dashboard-screen-main-event_stream-filter){: #dashboard-screen-main-event_stream-filter } | `list(atom)` |  | Only show messages whose path begins with one of these: `:sensor`, `:command`, `:param` or `:state_machine`. Every message when left out. |
+| [`title`](#dashboard-screen-main-event_stream-title){: #dashboard-screen-main-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Events" unless given. |
 | [`span`](#dashboard-screen-main-event_stream-span){: #dashboard-screen-main-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-event_stream-title){: #dashboard-screen-main-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -448,8 +451,8 @@ joints [:shoulder, :elbow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-main-joints-title){: #dashboard-screen-main-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Joints" unless given. |
 | [`span`](#dashboard-screen-main-joints-span){: #dashboard-screen-main-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-joints-title){: #dashboard-screen-main-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -499,8 +502,8 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-main-panel-title){: #dashboard-screen-main-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. The last part of the module's name unless given, such as "PowerState". |
 | [`span`](#dashboard-screen-main-panel-span){: #dashboard-screen-main-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-panel-title){: #dashboard-screen-main-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -545,8 +548,8 @@ parameters [:balance, [:servos, :left_wheel]]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-main-parameters-title){: #dashboard-screen-main-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Parameters" unless given. |
 | [`span`](#dashboard-screen-main-parameters-span){: #dashboard-screen-main-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-parameters-title){: #dashboard-screen-main-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -581,8 +584,8 @@ visualisation title: "Model"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-main-visualisation-title){: #dashboard-screen-main-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "3D view" unless given. |
 | [`span`](#dashboard-screen-main-visualisation-span){: #dashboard-screen-main-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-main-visualisation-title){: #dashboard-screen-main-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -667,8 +670,8 @@ camera()
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-side-camera-title){: #dashboard-screen-side-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Camera" unless given, or a named camera's name in words, such as "Head camera". |
 | [`span`](#dashboard-screen-side-camera-span){: #dashboard-screen-side-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-camera-title){: #dashboard-screen-side-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -713,8 +716,8 @@ commands [:home, :stow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-side-commands-title){: #dashboard-screen-side-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Commands" unless given. |
 | [`span`](#dashboard-screen-side-commands-span){: #dashboard-screen-side-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-commands-title){: #dashboard-screen-side-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -753,8 +756,8 @@ drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
 | [`rate`](#dashboard-screen-side-drive-rate){: #dashboard-screen-side-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
 | [`throttle_scale`](#dashboard-screen-side-drive-throttle_scale){: #dashboard-screen-side-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
 | [`turn_scale`](#dashboard-screen-side-drive-turn_scale){: #dashboard-screen-side-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
+| [`title`](#dashboard-screen-side-drive-title){: #dashboard-screen-side-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Drive" unless given. |
 | [`span`](#dashboard-screen-side-drive-span){: #dashboard-screen-side-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-drive-title){: #dashboard-screen-side-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -790,8 +793,8 @@ event_stream filter: [:command, :state_machine]
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`filter`](#dashboard-screen-side-event_stream-filter){: #dashboard-screen-side-event_stream-filter } | `list(atom)` |  | Only show messages whose path begins with one of these: `:sensor`, `:command`, `:param` or `:state_machine`. Every message when left out. |
+| [`title`](#dashboard-screen-side-event_stream-title){: #dashboard-screen-side-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Events" unless given. |
 | [`span`](#dashboard-screen-side-event_stream-span){: #dashboard-screen-side-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-event_stream-title){: #dashboard-screen-side-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -834,8 +837,8 @@ joints [:shoulder, :elbow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-side-joints-title){: #dashboard-screen-side-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Joints" unless given. |
 | [`span`](#dashboard-screen-side-joints-span){: #dashboard-screen-side-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-joints-title){: #dashboard-screen-side-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -885,8 +888,8 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-side-panel-title){: #dashboard-screen-side-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. The last part of the module's name unless given, such as "PowerState". |
 | [`span`](#dashboard-screen-side-panel-span){: #dashboard-screen-side-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-panel-title){: #dashboard-screen-side-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -931,8 +934,8 @@ parameters [:balance, [:servos, :left_wheel]]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-side-parameters-title){: #dashboard-screen-side-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Parameters" unless given. |
 | [`span`](#dashboard-screen-side-parameters-span){: #dashboard-screen-side-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-parameters-title){: #dashboard-screen-side-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -967,8 +970,8 @@ visualisation title: "Model"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-side-visualisation-title){: #dashboard-screen-side-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "3D view" unless given. |
 | [`span`](#dashboard-screen-side-visualisation-span){: #dashboard-screen-side-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-side-visualisation-title){: #dashboard-screen-side-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1020,8 +1023,8 @@ camera()
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-camera-title){: #dashboard-screen-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Camera" unless given, or a named camera's name in words, such as "Head camera". |
 | [`span`](#dashboard-screen-camera-span){: #dashboard-screen-camera-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-camera-title){: #dashboard-screen-camera-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1066,8 +1069,8 @@ commands [:home, :stow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-commands-title){: #dashboard-screen-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Commands" unless given. |
 | [`span`](#dashboard-screen-commands-span){: #dashboard-screen-commands-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-commands-title){: #dashboard-screen-commands-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1106,8 +1109,8 @@ drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
 | [`rate`](#dashboard-screen-drive-rate){: #dashboard-screen-drive-rate } | `pos_integer` | `20` | Ticks per second while a drive key is held. |
 | [`throttle_scale`](#dashboard-screen-drive-throttle_scale){: #dashboard-screen-drive-throttle_scale } | `float \| integer` | `1.0` | Multiplies the throttle. |
 | [`turn_scale`](#dashboard-screen-drive-turn_scale){: #dashboard-screen-drive-turn_scale } | `float \| integer` | `1.0` | Multiplies the turn. |
+| [`title`](#dashboard-screen-drive-title){: #dashboard-screen-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Drive" unless given. |
 | [`span`](#dashboard-screen-drive-span){: #dashboard-screen-drive-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-drive-title){: #dashboard-screen-drive-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1143,8 +1146,8 @@ event_stream filter: [:command, :state_machine]
 | Name | Type | Default | Docs |
 |------|------|---------|------|
 | [`filter`](#dashboard-screen-event_stream-filter){: #dashboard-screen-event_stream-filter } | `list(atom)` |  | Only show messages whose path begins with one of these: `:sensor`, `:command`, `:param` or `:state_machine`. Every message when left out. |
+| [`title`](#dashboard-screen-event_stream-title){: #dashboard-screen-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Events" unless given. |
 | [`span`](#dashboard-screen-event_stream-span){: #dashboard-screen-event_stream-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-event_stream-title){: #dashboard-screen-event_stream-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1187,8 +1190,8 @@ joints [:shoulder, :elbow]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-joints-title){: #dashboard-screen-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Joints" unless given. |
 | [`span`](#dashboard-screen-joints-span){: #dashboard-screen-joints-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-joints-title){: #dashboard-screen-joints-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1238,8 +1241,8 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-panel-title){: #dashboard-screen-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. The last part of the module's name unless given, such as "PowerState". |
 | [`span`](#dashboard-screen-panel-span){: #dashboard-screen-panel-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-panel-title){: #dashboard-screen-panel-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1284,8 +1287,8 @@ parameters [:balance, [:servos, :left_wheel]]
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-parameters-title){: #dashboard-screen-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "Parameters" unless given. |
 | [`span`](#dashboard-screen-parameters-span){: #dashboard-screen-parameters-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-parameters-title){: #dashboard-screen-parameters-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 
@@ -1320,8 +1323,8 @@ visualisation title: "Model"
 
 | Name | Type | Default | Docs |
 |------|------|---------|------|
+| [`title`](#dashboard-screen-visualisation-title){: #dashboard-screen-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. "3D view" unless given. |
 | [`span`](#dashboard-screen-visualisation-span){: #dashboard-screen-visualisation-span } | `{pos_integer, pos_integer}` | `{1, 1}` | The `{columns, rows}` cells the panel takes on a `:grid` screen, no wider than the screen's `columns`. On a narrow window the grid becomes one column and only the rows count. A panel in `main` or `side` with any other span than `{1, 1}` fails to compile. |
-| [`title`](#dashboard-screen-visualisation-title){: #dashboard-screen-visualisation-title } | `String.t` |  | The panel's heading, which is also its tab's label in `main`. Defaults to "3D view", "Camera" (or a named camera's name in words, such as "Head camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and to the last part of a panel module's name. |
 
 
 

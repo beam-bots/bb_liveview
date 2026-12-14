@@ -68,8 +68,11 @@ defmodule BB.LiveView.Panel do
   @type topic :: [atom()]
 
   @doc """
-  The options the panel takes. Compiling a robot that gives it others, or
-  values of the wrong type, fails.
+  The options the panel takes. Compiling the robot fails if it gives the
+  panel others, or values of the wrong type, when the panel can be loaded by
+  then. Otherwise the options are checked when the panel is shown, and the
+  panel says what's wrong. See "When the options are checked" in How to
+  Write Your Own Panel.
   """
   @callback options_schema() :: Spark.Options.schema()
 

@@ -6,8 +6,9 @@ defmodule BB.LiveView.Dashboard.Screen do
   @moduledoc """
   A screen of the dashboard: one tab in the status strip.
 
-  A `:split` screen has a `main` and a `side` region; a `:grid` screen lays
-  its panels out in `columns` columns, each panel taking `span` cells.
+  A `:split` screen has a `main` region, a `side` region, or both; a `:grid`
+  screen lays its panels out in `columns` columns, each panel taking `span`
+  cells.
   """
 
   alias BB.LiveView.Dashboard.{Panel, Region}

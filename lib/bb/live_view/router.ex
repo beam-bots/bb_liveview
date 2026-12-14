@@ -22,6 +22,17 @@ defmodule BB.LiveView.Router do
       bb_dashboard "/arm", robot: ArmRobot
       bb_dashboard "/base", robot: BaseRobot
 
+  ## Assets
+
+  The dashboard loads its JavaScript and CSS from `/__bb_assets__/` at the
+  root of the site, wherever it is mounted. Serve them from the endpoint,
+  before `Plug.Session`:
+
+      plug Plug.Static, at: "/__bb_assets__", from: {:bb_liveview, "priv/static"}, gzip: false
+
+  `mix igniter.install bb_liveview` adds this. See
+  [How the dashboard's assets are served](how-dashboard-assets-are-served.html).
+
   ## Options
 
     * `:robot` - Required. The robot module to control. Must define a `robot/0` function.

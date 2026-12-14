@@ -10,9 +10,9 @@ defmodule BB.LiveView.Camera.BBCamera do
   Every call dispatches on a module held in a variable rather than written
   inline, and every entry point is guarded by an availability check. That is
   what makes both packages genuinely optional dependencies of this library:
-  with them absent nothing here resolves a missing module, the compiler has no
-  undefined call to warn about, and a dashboard for a robot with no cameras
-  behaves exactly as it did before cameras existed.
+  with them absent nothing here resolves a missing module, and the compiler
+  has no undefined call to warn about. A robot's `camera` panels then say
+  which package to add, and the default screens have no camera tab.
   """
 
   @behaviour BB.LiveView.Camera

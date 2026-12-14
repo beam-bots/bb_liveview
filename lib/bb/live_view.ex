@@ -11,39 +11,28 @@ defmodule BB.LiveView do
 
   ## Quick Start
 
-  1. Add `bb_liveview` to your dependencies in `mix.exs`:
-
-      ```elixir
-      def deps do
-        [
-          {:bb_liveview, "~> 0.1"}
-        ]
-      end
-      ```
-
-  2. Mount the dashboard in your router:
-
-      ```elixir
-      import BB.LiveView.Router
-
-      scope "/" do
-        pipe_through :browser
-        bb_dashboard "/robot", robot: MyRobot
-      end
-      ```
-
-  3. Visit `/robot` in your browser.
+  Run `mix igniter.install bb_liveview`, or follow the README's Quick Start
+  to mount the dashboard and serve its assets by hand. See
+  `BB.LiveView.Router` for the mount's options.
 
   ## Features
 
   The dashboard provides:
 
+  - **Screens**: Operate, Tune and Events by default, or your own screens
+    and panels from the robot's `dashboard` section (see
+    `BB.LiveView.Dashboard`)
   - **Safety Controls**: Arm/disarm the robot with real-time status
   - **Joint Control**: Slider controls for all movable joints
+  - **3D Visualisation**: Interactive Three.js robot viewer
+  - **Drive**: Hold-to-drive from a `drive` panel (see `BB.LiveView.Drive`)
+  - **Cameras**: Live previews over WebRTC, with the optional
+    `bb_camera_webrtc` package
   - **Event Stream**: Real-time PubSub message monitoring
   - **Command Execution**: Execute robot commands with dynamic forms
-  - **3D Visualisation**: Interactive Three.js robot viewer
   - **Parameters**: Edit robot parameters with type-aware inputs
+  - **Sensor Panels**: Power, battery, IMU and range readings, and your own
+    panels written with `BB.LiveView.Panel`
 
   ## Multiple Robots
 

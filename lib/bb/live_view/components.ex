@@ -98,7 +98,7 @@ defmodule BB.LiveView.Components do
   ## Examples
 
       <.value value={Localize.Unit.new!(12.42, "volt")} />
-      <.value value={0.72} unit="%" fractional_digits={0} />
+      <.value value={72} unit="%" fractional_digits={0} />
   """
   attr(:value, :any, required: true, doc: "A `Localize.Unit`, a number, or `nil`.")
   attr(:unit, :string, default: nil, doc: "The unit to show after a plain number.")

@@ -21,6 +21,7 @@ Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) 
 
 - **Screens** - Operate, Tune (when the robot has parameters) and Events by default; declare your own screens and panels in the robot with the `dashboard` DSL
 - **Status Strip** - Safety, running commands and screen tabs, the same on every screen
+- **Alarms** - The node's active alarms, the robot's own first, with the optional [`alarmist`](https://hex.pm/packages/alarmist)
 - **Safety Controls** - Arm/disarm robot with visual state indicators
 - **Joint Control** - Real-time sliders for all movable joints with position feedback
 - **3D Visualisation** - Interactive Three.js view with orbit controls showing live robot pose
@@ -129,6 +130,48 @@ If `mix bb.add_robot` wrote a `robot_opts/0` helper, use
 
 Navigate to `http://localhost:4000/robot` to see your robot dashboard.
 
+### 5. Lay out your screens
+
+The dashboard is declared in the robot, alongside its joints, sensors and
+commands. Until you declare it, you get a default layout. Add the
+`BB.LiveView.Dashboard` extension and a `dashboard` section to take it
+over. This is the section the installer writes, and it shows the same
+screens as the default:
+
+```elixir
+defmodule MyApp.Robot do
+  use BB, extensions: [BB.LiveView.Dashboard]
+
+  dashboard do
+    screen :operate do
+      main do
+        visualisation()
+        camera()
+      end
+
+      side do
+        commands()
+        joints()
+      end
+    end
+
+    screen :tune do
+      main do
+        parameters()
+      end
+    end
+  end
+
+  # ... topology, sensors, commands ...
+end
+```
+
+From here every screen is yours to arrange. Add screens, pick which joints,
+commands and parameter groups each panel shows, put a sensor's readings on
+screen, add a drive panel, or write panels of your own. Mistakes are caught
+at compile time: a panel that names a joint, command or sensor the robot
+doesn't have is a compile error. See [Screens](#screens) below.
+
 ## Multiple Robots
 
 Mount multiple dashboards for different robots:
@@ -152,36 +195,43 @@ The `bb_dashboard/2` macro accepts the following options:
 
 ## Screens
 
-Without configuration the dashboard has an **Operate** screen (the 3D view,
-with a camera tab when the robot has cameras, beside the commands and
-joints), a **Tune** screen when the robot has parameters, and an **Events**
-screen. Declare your own in the robot:
+Without a `dashboard` section the dashboard has an **Operate** screen (the
+3D view, with a camera tab when the robot has cameras, beside the commands
+and joints), a **Tune** screen when the robot has parameters, and an
+**Events** screen.
+
+A `:split` screen, like Operate above, has a `main` region whose panels are
+tabs and a `side` region whose panels stack. A `:grid` screen lays its
+panels out in columns, each spanning as many columns and rows as you give
+it:
 
 ```elixir
-defmodule MyRobot do
-  use BB, extensions: [BB.LiveView.Dashboard]
+dashboard do
+  screen :operate do
+    # ... as above ...
+  end
 
-  dashboard do
-    screen :operate do
-      main do
-        visualisation()
-        camera :head_camera
-      end
+  screen :wall do
+    title "Wall"
+    layout :grid
+    columns 4
 
-      side do
-        commands [:home, :stow]
-        joints()
-      end
-    end
+    visualisation span: {2, 2}
+    camera :head_camera, span: {2, 2}
+    commands [:home, :stow], span: {2, 1}
+    joints [:shoulder, :elbow]
+    panel {BB.LiveView.Panel.BatteryState, sensor: :battery}, title: "Battery"
+    panel {BB.LiveView.Panel.Imu, sensor: :imu}, title: "IMU"
+    event_stream filter: [:command], title: "Commands", span: {4, 1}
   end
 end
 ```
 
 Declaring any screen replaces the default ones, so write out every screen
-you want, Tune included. A screen with `layout :grid` lays its panels out in
-a grid instead of `main` and `side`. The status strip and the Events screen
-are always there. See
-[Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html)
+you want, Tune included. The status strip, the Alarms screen (when Alarmist
+is running) and the Events screen are always there. See
+[Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html),
+[Write a Custom Panel](https://hexdocs.pm/bb_liveview/write-a-custom-panel.html)
 and the [DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html).
 
 ## Dashboard Components
@@ -288,6 +338,26 @@ panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
 
 Write your own with `use BB.LiveView.Panel`; see
 [Write Your Own Panel](https://hexdocs.pm/bb_liveview/write-a-custom-panel.html).
+
+### Alarms
+
+An **Alarms** screen, and an alarm count in the status strip coloured by
+the most severe, while [Alarmist](https://hex.pm/packages/alarmist) is
+running. Alarmist is optional; add it to your dependencies to turn them on:
+
+```elixir
+{:alarmist, "~> 0.4"}
+```
+
+The screen lists every alarm on the node, the robot's own first, then the
+most severe, each with its level, its name, its description and how long it
+has been set (unknown for one set before the page opened). An alarm is the
+robot's own when its id is a module beneath the robot's, such as
+`MyApp.Robot.Alarms.Overheat`, or a tuple starting with one, such as
+`{MyApp.Robot.Alarms.Overheat, :shoulder}`. Alarms are the OTP kind, set
+through `:alarm_handler` by `os_mon`, libraries or your own code, so the
+screen shows them whoever set them. The dashboard only shows alarms:
+clearing one is up to whatever set it. See `BB.LiveView.Alarms`.
 
 ### Event Stream
 

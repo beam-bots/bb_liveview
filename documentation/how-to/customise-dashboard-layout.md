@@ -205,11 +205,9 @@ asks for each tick, so if it hangs or loses its connection, the ticks stop
 and `stop` may never be called. Have `publish` keep the robot moving only
 briefly, such as by sending a velocity command with a short duration.
 
-The panel calls `publish` whether or not the robot is armed. Send actuator
-commands with the `BB.Actuator` functions, and a disarmed robot refuses
-them. A `publish` that moves the robot some other way must check
-`BB.Safety.armed?/1` itself. `BB.LiveView.Drive` has an example and the
-rest of the options.
+Ticks only call `publish` while the robot is armed, and disarming while
+someone has control calls `stop`. `BB.LiveView.Drive` has an example and
+the rest of the options.
 
 ## On narrow windows
 

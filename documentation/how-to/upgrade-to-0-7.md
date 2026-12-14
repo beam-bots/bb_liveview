@@ -166,11 +166,9 @@ If some of the people who can open the dashboard shouldn't drive the robot:
 The drive functions are given only the robot, not who is driving, so they
 can't tell one person from another.
 
-The drive panel calls `publish` whether or not the robot is armed, as 0.6
-did; it only tells the user to arm it. Send actuator commands from
-`publish` with the `BB.Actuator` functions, and a disarmed robot refuses
-them. A `publish` that moves the robot some other way must check
-`BB.Safety.armed?/1` itself.
+In 0.6 the drive panel called `publish` whether or not the robot was
+armed. In 0.7 ticks only call `publish` while the robot is armed, and
+disarming while someone has control calls `stop`.
 
 ## If you called `BB.LiveView.Drive`
 

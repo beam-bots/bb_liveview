@@ -54,19 +54,12 @@ defmodule BB.LiveView.Components.DriveTest do
     refute_received {:tick, _, _, _}
   end
 
-  test "ticks call publish with the scaled, clamped command", %{conn: conn} do
+  test "ignores ticks while the robot is disarmed", %{conn: conn} do
     view = conn |> drive_view() |> take_control()
-    assert has_element?(view, "#operate-drive[data-in-control=true]")
 
     hook(view, "drive", %{"throttle" => 1, "turn" => -1})
-    assert_receive {:tick, DriveRobot, 0.5, -1.0}
-
-    # Out-of-range values are clamped before scaling.
-    hook(view, "drive", %{"throttle" => -7, "turn" => 3})
-    assert_receive {:tick, DriveRobot, -0.5, 1.0}
-
-    assert has_element?(view, "[data-role=drive-bar][data-name=Throttle]", "−0.50")
-    assert has_element?(view, "[data-role=drive-bar][data-name=Turn]", "+1.00")
+    refute_received {:tick, _, _, _}
+    assert has_element?(view, "[data-role=drive-bar][data-name=Throttle]", "+0.00")
   end
 
   test "drive_stop and releasing control both call stop", %{conn: conn} do
@@ -124,6 +117,34 @@ defmodule BB.LiveView.Components.DriveTest do
                "[data-role=drive-note]",
                "Take control, then hold W A S D or the arrow keys."
              )
+    end
+
+    test "ticks call publish with the scaled, clamped command", %{conn: conn} do
+      view = conn |> drive_view() |> take_control()
+      assert has_element?(view, "#operate-drive[data-in-control=true]")
+
+      hook(view, "drive", %{"throttle" => 1, "turn" => -1})
+      assert_receive {:tick, DriveRobot, 0.5, -1.0}
+
+      # Out-of-range values are clamped before scaling.
+      hook(view, "drive", %{"throttle" => -7, "turn" => 3})
+      assert_receive {:tick, DriveRobot, -0.5, 1.0}
+
+      assert has_element?(view, "[data-role=drive-bar][data-name=Throttle]", "−0.50")
+      assert has_element?(view, "[data-role=drive-bar][data-name=Turn]", "+1.00")
+    end
+
+    test "disarming while in control calls stop, and ticks are ignored after", %{conn: conn} do
+      view = conn |> drive_view() |> take_control()
+      hook(view, "drive", %{"throttle" => 1, "turn" => 0})
+      assert_receive {:tick, DriveRobot, 0.5, +0.0}
+
+      :ok = BB.Safety.disarm(DriveRobot)
+      assert_receive {:stop, DriveRobot}
+
+      hook(view, "drive", %{"throttle" => 1, "turn" => 0})
+      refute_received {:tick, _, _, _}
+      assert has_element?(view, "[data-role=drive-note]", "Arm the robot to drive.")
     end
 
     test "says how to let go once in control", %{conn: conn} do

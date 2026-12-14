@@ -37,11 +37,11 @@ plug Plug.Static,
 `mix igniter.install bb_liveview` adds this plug, before your other
 `Plug.Static`.
 
-## Why not `BB.LiveView.Plugs.Static`
+## Why not the router's asset plug
 
-`BB.LiveView.Plugs.Static` serves the generated asset route. It takes the
-file name from that route's `:file` parameter, so it only works inside the
-router. Plugged into an endpoint, it finds no file name and answers every
+The plug behind the generated asset route is internal to `bb_liveview`. It
+takes the file name from that route's `:file` parameter, so it only works
+inside the router. Plugged into an endpoint, it finds no file name and answers every
 request with a 404.
 
 ## Related guides

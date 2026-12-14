@@ -3,13 +3,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Hooks.AssignRobot do
-  @moduledoc """
-  LiveView on_mount hook that assigns the robot module to the socket.
+  @moduledoc false
 
-  This hook is automatically applied by the `bb_dashboard/2` router macro.
-  It validates that the robot module exists and has a `robot/0` function,
-  then assigns it to the socket for use by dashboard components.
-  """
+  # Applied by the `bb_dashboard/2` router macro.
 
   import Phoenix.LiveView
   import Phoenix.Component

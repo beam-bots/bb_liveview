@@ -3,16 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Hooks.AssignIceServers do
-  @moduledoc """
-  LiveView on_mount hook that assigns the ICE servers camera previews use as
-  `:ice_servers`.
+  @moduledoc false
 
-  Given either a list, or a `{module, function, args}` called on every mount —
-  for TURN credentials that are read at runtime or expire, which a list
-  written into the router would bake into the compiled application.
-
-  Applied by the `bb_dashboard/2` router macro.
-  """
+  # Applied by the `bb_dashboard/2` router macro. An `{module, function,
+  # args}` is called on every mount, for TURN credentials that are read at
+  # runtime or expire, which a list written into the router would bake into
+  # the compiled application.
 
   import Phoenix.Component
 

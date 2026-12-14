@@ -3,19 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Dashboard.Transformers.ValidateDashboard do
-  @moduledoc """
-  Checks a robot's `dashboard` section against the rest of the robot.
+  @moduledoc false
 
-  A screen's panels must suit its layout, and every joint, command, sensor and
-  parameter group a panel names must exist. A panel module's options must
-  suit its `options_schema/0`, if it has one and can be loaded while the
-  robot compiles.
-
-  This is a transformer rather than a verifier because Spark reports verifier
-  errors as warnings and compiles the module anyway. It runs after
-  `BB.Dsl.DefaultNameTransformer`, which names the joints that don't name
-  themselves.
-  """
+  # A transformer rather than a verifier because Spark reports verifier errors
+  # as warnings and compiles the module anyway. It runs after
+  # `BB.Dsl.DefaultNameTransformer`, which names the joints that don't name
+  # themselves.
 
   use Spark.Dsl.Transformer
 

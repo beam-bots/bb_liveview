@@ -3,11 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Layouts do
-  @moduledoc """
-  Layout components for the BB Dashboard.
-
-  Provides root and app layouts with bundled CSS and JavaScript.
-  """
+  @moduledoc false
 
   use Phoenix.Component
 

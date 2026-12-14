@@ -21,7 +21,7 @@ A panel module (one that does `use BB.LiveView.Panel`) is given:
 | `@robot_module` | The robot module, such as `MyApp.Robot` |
 | `@myself` | The component, for `phx-target`, as in any LiveComponent |
 | `@message` | The newest message on any topic the panel watches, as a `BB.Message`; `nil` until the first |
-| `@messages` | The newest message on each topic the panel watches, keyed by the path it was published on; `%{}` until the first |
+| `@messages` | The newest message on each path the panel has been handed, keyed by that path, so a topic that is a prefix can give several; `%{}` until the first |
 | Each option | The options from the DSL, checked against `options_schema/0` with its defaults filled in |
 
 `@message` and `@messages` are set by the `update/2` that `use
@@ -44,10 +44,10 @@ title: "..."`.
 | | |
 |---|---|
 | `options_schema/0` (callback) | The `Spark.Options` schema for the panel's options. Without it, the options aren't checked |
-| `topics/1` (callback) | The topics to watch, given the assigns. Without it: the `path` option, if the panel has one, or the topic of the sensor named by its `sensor` option |
+| `topics/1` (callback) | The topics to watch, given the assigns. Without it: the `path` option, if the panel declares one in its schema, or the topic of the sensor named by its `sensor` option. Unlike `sensor`, `path` isn't checked when the robot compiles |
 | `sensor_options/0` | `sensor` (required) and `refresh_rate`, for a panel that shows a sensor |
 | `refresh_rate_option/0` | `refresh_rate`: how often, at most, the panel is handed new messages. Any frequency above zero; 5 hertz by default |
-| `window_option/0` | `window`: seconds of history for sparklines; 60 by default |
+| `window_option/0` | `window`: seconds of history for sparklines; 60 by default. The panel passes it on as `<.sparkline window={@window} />` |
 | `sensor_topic/2` | The path a robot's sensor publishes on, given the robot module and the sensor's name |
 | `update/3` | The `update/2` that `use BB.LiveView.Panel` defines, for a panel that defines its own |
 | `watch/3` | Tells the dashboard which topics to hand the panel, and how often; `update/3` calls it |
@@ -105,11 +105,17 @@ default) before it is shown, so that a reading just below zero shows as
 A line of a reading's recent history.
 
 ```heex
-<.sparkline id={"#{@id}-voltage"} value={battery.voltage} sample={@message.monotonic_time} />
+<.sparkline
+  id={"#{@id}-voltage"}
+  value={battery.voltage}
+  sample={@message.monotonic_time}
+  window={@window}
+/>
 ```
 
 The browser keeps the history: each time `sample` changes, it adds `value`
-to the line and drops anything older than `window` seconds (60 by default).
+to the line and drops anything older than `window` seconds (60 by default,
+or the panel's own `window` option when it passes `@window` on, as above).
 So when the page loads, or the panel comes back on screen, the line holds
 only the current reading, and builds up its history from there. Use the
 message's `monotonic_time` as `sample`, so that a reading that holds steady

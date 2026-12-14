@@ -155,11 +155,12 @@ which is what keeps both packages optional. `bb_camera` is required at
 `available?/0` is the only check annotations need.
 
 Previews play over WebRTC. Frames never touch PubSub or the LiveView socket;
-the socket carries only signalling. The dashboard's LiveView process calls
-`BB.Camera.WebRTC.watch/4` and `unwatch/3` itself, and is the browser's peer
-on each stream's signalling channel (started with `Signaling.start/0`,
-unlinked, never `new/0`). The stream's messages — Membrane's signalling, its
-`:ended`, its `:DOWN` — arrive at the LiveView, which never matches on them:
+the socket carries signalling and annotation layers. The dashboard's
+LiveView process calls `BB.Camera.WebRTC.watch/4` and `unwatch/3` itself,
+and is the browser's peer on each stream's signalling channel (started with
+`Signaling.start/0`, unlinked, never `new/0`). The stream's messages —
+Membrane's signalling, its `:ended`, its `:DOWN` — arrive at the LiveView,
+which never matches on them:
 `Camera.stream_message?/1` says whether to forward one to the Cameras
 component, and `Camera.stream_event/2` tells the component what it means for
 a watch (`{:signal, map}`, `:ended` or `nil`).
@@ -201,7 +202,9 @@ testing `BBCamera` against the real packages.
 
 ### Static Assets (`priv/static/`)
 
-Pre-built CSS and JS bundles served by `BB.LiveView.Plugs.Static`.
+Pre-built CSS and JS bundles, served by the host endpoint's `Plug.Static`
+at `/__bb_assets__/` (see Router above). `BB.LiveView.Plugs.Static` only
+answers the route `bb_dashboard` generates.
 
 ## Common Commands
 

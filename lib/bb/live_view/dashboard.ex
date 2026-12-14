@@ -45,8 +45,8 @@ defmodule BB.LiveView.Dashboard do
 
   Each `screen` is a tab in the dashboard's status strip, in the order they
   are declared. A screen is either split into a `main` region, whose panels
-  share one large view with a tab for each, and a `side` region, whose
-  panels stack beside it; or, with `layout: :grid`, a grid of `columns`
+  share one large view with a tab for each, a `side` region, whose panels
+  stack beside it, or both; or, with `layout: :grid`, a grid of `columns`
   columns in which each panel takes `span: {columns, rows}` cells.
 
   The status strip — safety, running commands — and the **Events** screen,
@@ -78,17 +78,7 @@ defmodule BB.LiveView.Dashboard do
     """
   ]
 
-  @title [
-    type: :string,
-    doc: """
-    The panel's heading, which is also its tab's label in `main`. Defaults to
-    "3D view", "Camera" (or a named camera's name in words, such as "Head
-    camera"), "Commands", "Drive", "Events", "Joints" or "Parameters", and
-    to the last part of a panel module's name.
-    """
-  ]
-
-  @common_schema [span: @span, title: @title]
+  @title_doc "The panel's heading, which is also its tab's label in `main`."
 
   @visualisation %Spark.Dsl.Entity{
     name: :visualisation,
@@ -99,7 +89,10 @@ defmodule BB.LiveView.Dashboard do
     examples: ["visualisation()", "visualisation title: \"Model\""],
     target: Panel,
     auto_set_fields: [type: :visualisation],
-    schema: @common_schema
+    schema: [
+      title: [type: :string, doc: ~s(#{@title_doc} "3D view" unless given.)],
+      span: @span
+    ]
   }
 
   @camera %Spark.Dsl.Entity{
@@ -115,9 +108,17 @@ defmodule BB.LiveView.Dashboard do
     target: Panel,
     args: [{:optional, :camera}],
     auto_set_fields: [type: :camera],
-    schema:
-      [camera: [type: :atom, doc: "The camera sensor to show. Every camera when left out."]] ++
-        @common_schema
+    schema: [
+      camera: [type: :atom, doc: "The camera sensor to show. Every camera when left out."],
+      title: [
+        type: :string,
+        doc: """
+        #{@title_doc} "Camera" unless given, or a named camera's name in
+        words, such as "Head camera".
+        """
+      ],
+      span: @span
+    ]
   }
 
   @joints %Spark.Dsl.Entity{
@@ -131,14 +132,15 @@ defmodule BB.LiveView.Dashboard do
     target: Panel,
     args: [{:optional, :joints, :all}],
     auto_set_fields: [type: :joints],
-    schema:
-      [
-        joints: [
-          type: {:or, [{:in, [:all]}, {:list, :atom}]},
-          default: :all,
-          doc: "The joints to show, in this order, or `:all` movable joints."
-        ]
-      ] ++ @common_schema
+    schema: [
+      joints: [
+        type: {:or, [{:in, [:all]}, {:list, :atom}]},
+        default: :all,
+        doc: "The joints to show, in this order, or `:all` movable joints."
+      ],
+      title: [type: :string, doc: ~s(#{@title_doc} "Joints" unless given.)],
+      span: @span
+    ]
   }
 
   @commands %Spark.Dsl.Entity{
@@ -154,14 +156,15 @@ defmodule BB.LiveView.Dashboard do
     target: Panel,
     args: [{:optional, :commands, :all}],
     auto_set_fields: [type: :commands],
-    schema:
-      [
-        commands: [
-          type: {:or, [{:in, [:all]}, {:list, :atom}]},
-          default: :all,
-          doc: "The commands to offer, or `:all` of them."
-        ]
-      ] ++ @common_schema
+    schema: [
+      commands: [
+        type: {:or, [{:in, [:all]}, {:list, :atom}]},
+        default: :all,
+        doc: "The commands to offer, or `:all` of them."
+      ],
+      title: [type: :string, doc: ~s(#{@title_doc} "Commands" unless given.)],
+      span: @span
+    ]
   }
 
   @parameters %Spark.Dsl.Entity{
@@ -177,14 +180,15 @@ defmodule BB.LiveView.Dashboard do
     target: Panel,
     args: [{:optional, :groups, :all}],
     auto_set_fields: [type: :parameters],
-    schema:
-      [
-        groups: [
-          type: {:or, [{:in, [:all]}, {:list, {:or, [:atom, {:list, :atom}]}}]},
-          default: :all,
-          doc: "The groups to show, or `:all` of them."
-        ]
-      ] ++ @common_schema
+    schema: [
+      groups: [
+        type: {:or, [{:in, [:all]}, {:list, {:or, [:atom, {:list, :atom}]}}]},
+        default: :all,
+        doc: "The groups to show, or `:all` of them."
+      ],
+      title: [type: :string, doc: ~s(#{@title_doc} "Parameters" unless given.)],
+      span: @span
+    ]
   }
 
   @drive %Spark.Dsl.Entity{
@@ -199,7 +203,12 @@ defmodule BB.LiveView.Dashboard do
     examples: ["drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}"],
     target: Panel,
     auto_set_fields: [type: :drive],
-    schema: BB.LiveView.Drive.schema() ++ @common_schema
+    schema:
+      BB.LiveView.Drive.schema() ++
+        [
+          title: [type: :string, doc: ~s(#{@title_doc} "Drive" unless given.)],
+          span: @span
+        ]
   }
 
   @event_stream %Spark.Dsl.Entity{
@@ -211,17 +220,18 @@ defmodule BB.LiveView.Dashboard do
     examples: ["event_stream()", "event_stream filter: [:command, :state_machine]"],
     target: Panel,
     auto_set_fields: [type: :event_stream],
-    schema:
-      [
-        filter: [
-          type: {:list, :atom},
-          doc: """
-          Only show messages whose path begins with one of these: `:sensor`,
-          `:command`, `:param` or `:state_machine`. Every message when left
-          out.
-          """
-        ]
-      ] ++ @common_schema
+    schema: [
+      filter: [
+        type: {:list, :atom},
+        doc: """
+        Only show messages whose path begins with one of these: `:sensor`,
+        `:command`, `:param` or `:state_machine`. Every message when left
+        out.
+        """
+      ],
+      title: [type: :string, doc: ~s(#{@title_doc} "Events" unless given.)],
+      span: @span
+    ]
   }
 
   @panel %Spark.Dsl.Entity{
@@ -246,14 +256,21 @@ defmodule BB.LiveView.Dashboard do
     args: [:component],
     auto_set_fields: [type: :custom],
     transform: {Panel, :split_component, []},
-    schema:
-      [
-        component: [
-          type: {:or, [:atom, {:tuple, [:atom, :keyword_list]}]},
-          required: true,
-          doc: "The panel module, or `{module, options}`."
-        ]
-      ] ++ @common_schema
+    schema: [
+      component: [
+        type: {:or, [:atom, {:tuple, [:atom, :keyword_list]}]},
+        required: true,
+        doc: "The panel module, or `{module, options}`."
+      ],
+      title: [
+        type: :string,
+        doc: """
+        #{@title_doc} The last part of the module's name unless given, such
+        as "PowerState".
+        """
+      ],
+      span: @span
+    ]
   }
 
   @panels [
@@ -321,6 +338,9 @@ defmodule BB.LiveView.Dashboard do
     screen holds its panels directly, filled in row by row with each
     panel's `span`. A row is never shorter than its tallest panel, and rows
     stretch to fill the screen when there's room.
+
+    Panels written directly in `screen` are only for `:grid` screens; on a
+    `:split` screen they go in `main` or `side`.
     """,
     examples: [
       """

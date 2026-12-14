@@ -55,7 +55,8 @@ needs each reading, has to be told about each one some other way.
 A watch with no refresh rate (`nil`) is handed each message the moment it
 arrives. The camera panel watches that way, because it needs every
 annotation. A panel of your own can do the same by calling
-`watch(socket, topics, nil)` from its own `update/2`, after any call to
+`BB.LiveView.Panel.watch(socket, topics, nil)` from its own `update/2`,
+after any call to
 `BB.LiveView.Panel.update/3`: that announces a watch at the panel's refresh
 rate, and the dashboard keeps the last watch a panel announces.
 

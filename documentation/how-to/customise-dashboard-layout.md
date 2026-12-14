@@ -118,9 +118,11 @@ screens.
 
 Panels fill the grid in the order you declare them, left to right and row by
 row. One too wide for what's left of a row starts the next row and leaves a
-gap, so choose spans that add up to `columns` across each row. Rows grow to
-fit their tallest panel and stretch to fill the screen; a screen with more
-than fits the window scrolls.
+gap. A panel spanning several rows keeps its columns in the rows below, as
+the camera does here, so choose spans that fill each row, counting the
+columns a taller panel above still holds. Rows grow to fit their tallest
+panel and stretch to fill the screen; a screen with more than fits the
+window scrolls.
 
 ## The panels
 
@@ -136,7 +138,9 @@ than fits the window scrolls.
 | `panel` | a panel module, or `{module, options}` | A sensor's readings, or your own panel; see below |
 
 Every panel takes `title:`, and on a grid screen `span:`. The
-[DSL reference](../dsls/DSL-BB.LiveView.Dashboard.md) has every option.
+[DSL reference](../dsls/DSL-BB.LiveView.Dashboard.md) has every option. It
+lists each panel once for every place it can go, with the same options
+each time.
 
 ## Step 5: Show a sensor's readings
 
@@ -164,7 +168,7 @@ end
 Each takes `sensor`, `refresh_rate` (how often it shows a new reading,
 default 5 hertz) and, where it has sparklines, `window` (how many seconds
 they show, default 60). Sparklines keep their history in the browser, so
-they start empty when the page loads.
+they start from the current reading when the page loads.
 
 Compiling the robot fails if `sensor` names a sensor the robot doesn't have,
 or if a panel is given an option it doesn't take.
@@ -180,6 +184,32 @@ panel {MyAppWeb.CellPanel, sensor: :motor_bus, warn_below: 11.1}, title: "Cells"
 
 [How to Write Your Own Panel](write-a-custom-panel.md) shows how to write
 one.
+
+## Step 7: Drive the robot
+
+`mix igniter.install bb_liveview --drive` puts a `drive` panel beside
+Operate's commands, and generates a `MyRobot.Drive` module for it to call.
+For a robot that already has a `dashboard` section, add the panel by hand:
+
+```elixir
+side do
+  drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+  commands()
+end
+```
+
+While a direction is held, the panel calls `publish(robot, throttle, turn)`
+`rate` times a second (20 unless given), and `stop(robot)` when it is let
+go. The browser
+asks for each tick, so if it hangs or loses its connection, the ticks stop
+and `stop` may never be called. Have `publish` keep the robot moving only
+briefly, such as by sending a velocity command with a short duration.
+
+The panel calls `publish` whether or not the robot is armed. Send actuator
+commands with the `BB.Actuator` functions, and a disarmed robot refuses
+them. A `publish` that moves the robot some other way must check
+`BB.Safety.armed?/1` itself. `BB.LiveView.Drive` has an example and the
+rest of the options.
 
 ## On narrow windows
 

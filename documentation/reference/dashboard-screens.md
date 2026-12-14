@@ -63,6 +63,8 @@ need. Each panel takes `span: {columns, rows}` cells, `{1, 1}` by default.
 - Panels are placed in the order they are declared, left to right and row by
   row. A panel too wide for what is left of a row starts the next one,
   leaving a gap; later panels don't go back to fill it.
+- A panel spanning several rows keeps its columns in the rows below it, and
+  the panels in those rows fill the columns it leaves.
 - A panel is never shorter than its content or 260 pixels; a panel spanning
   several rows shares that height across them. Rows stretch to fill the
   screen when there is room, and when the panels are taller than the window,

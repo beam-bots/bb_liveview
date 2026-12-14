@@ -15,11 +15,11 @@ SPDX-License-Identifier: Apache-2.0
 [![REUSE status](https://api.reuse.software/badge/github.com/beam-bots/bb_liveview)](https://api.reuse.software/info/github.com/beam-bots/bb_liveview)
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/beam-bots/bb_liveview)
 
-Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) robots. Mount a fully-featured control interface into any Phoenix application with a single line of code.
+Interactive LiveView dashboard for [Beam Bots](https://github.com/beam-bots/bb) robots. Mount a full control interface into any Phoenix application with a route and an asset plug, or let the installer do both.
 
 ## Features
 
-- **Screens** - Operate, Tune and Events by default; declare your own screens and panels in the robot with the `dashboard` DSL
+- **Screens** - Operate, Tune (when the robot has parameters) and Events by default; declare your own screens and panels in the robot with the `dashboard` DSL
 - **Status Strip** - Safety, running commands and screen tabs, the same on every screen
 - **Safety Controls** - Arm/disarm robot with visual state indicators
 - **Joint Control** - Real-time sliders for all movable joints with position feedback
@@ -100,9 +100,9 @@ defmodule MyAppWeb.Endpoint do
 end
 ```
 
-### 3. Start your robot supervisor
+### 3. Start your robot
 
-Ensure your robot's supervision tree is started in your application:
+Start the robot in your application with its own child spec:
 
 ```elixir
 defmodule MyApp.Application do
@@ -111,10 +111,7 @@ defmodule MyApp.Application do
   def start(_type, _args) do
     children = [
       # ... other children ...
-      %{
-        id: BB.Supervisor,
-        start: {BB.Supervisor, :start_link, [MyApp.Robot]}
-      },
+      {MyApp.Robot, []},
       MyAppWeb.Endpoint
     ]
 
@@ -123,6 +120,10 @@ defmodule MyApp.Application do
   end
 end
 ```
+
+To try it without hardware, start it as `{MyApp.Robot, simulation: :kinematic}`.
+If `mix bb.add_robot` wrote a `robot_opts/0` helper, use
+`{MyApp.Robot, robot_opts()}`.
 
 ### 4. Visit the dashboard
 
@@ -176,7 +177,10 @@ defmodule MyRobot do
 end
 ```
 
-The status strip and the Events screen are always there. See
+Declaring any screen replaces the default ones, so write out every screen
+you want, Tune included. A screen with `layout :grid` lays its panels out in
+a grid instead of `main` and `side`. The status strip and the Events screen
+are always there. See
 [Customise the Dashboard's Screens](https://hexdocs.pm/bb_liveview/customise-dashboard-layout.html)
 and the [DSL reference](https://hexdocs.pm/bb_liveview/dsl-bb-liveview-dashboard.html).
 
@@ -211,13 +215,29 @@ Interactive Three.js renderer showing:
 ### Drive
 
 A panel for driving a robot by hand. Add it to a screen in the robot's
-`dashboard` section, naming the functions that drive it:
+`dashboard` section, naming the functions that drive it. Put it in a screen
+you already declare: a `dashboard` section replaces the default screens, so
+one with only a drive screen loses the rest. Here it joins the Operate and
+Tune screens the installer writes:
 
 ```elixir
 dashboard do
   screen :operate do
+    main do
+      visualisation()
+      camera()
+    end
+
     side do
       drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+      commands()
+      joints()
+    end
+  end
+
+  screen :tune do
+    main do
+      parameters()
     end
   end
 end
@@ -225,7 +245,9 @@ end
 
 - Nothing is captured until you press **Take control**, and never while typing in a form field
 - Hold the arrow keys, WASD (by position, so any keyboard layout) or the on-screen pad for throttle and turn
-- While a key is held the browser sends a tick 20 times a second (`:rate`), and `publish(robot, throttle, turn)` is called with each in -1..1; `stop(robot)` is called when you let go, release control (**Release** or Esc), or the window loses focus
+- While a key is held the browser sends a tick 20 times a second (`:rate`), and `publish(robot, throttle, turn)` is called with each in -1..1, multiplied by `:throttle_scale` and `:turn_scale` (both 1.0 unless given); `stop(robot)` is called when you let go, release control (**Release** or Esc), or the window loses focus
+- Throttle is positive forwards and turn positive to the left
+- The panel calls `publish` on every tick whether or not the robot is armed; it only reminds you to arm. Send actuator commands from `publish` with the `BB.Actuator` functions, and a disarmed robot refuses them. A `publish` that moves hardware some other way must check `BB.Safety.armed?/1` itself
 - The same contract as bb_tui's drive extension, so one pair of functions serves both
 
 Ticks stop arriving if the browser goes away, so `publish` should keep the robot moving only briefly after each one. See `BB.LiveView.Drive`.
@@ -250,6 +272,22 @@ the optional `bb_camera_webrtc` package:
 - No STUN or TURN servers by default, so the browser must reach the robot directly; pass `:ice_servers` for a browser behind NAT
 
 See the [Preview Cameras](https://hexdocs.pm/bb_liveview/preview-cameras.html) guide.
+
+### Sensor Panels
+
+A `panel` shows a panel module's view of a sensor's readings:
+
+```elixir
+panel {BB.LiveView.Panel.PowerState, sensor: :battery}, title: "Battery"
+```
+
+- `BB.LiveView.Panel.BatteryState` - charge, voltage and current, and whether it's charging
+- `BB.LiveView.Panel.PowerState` - voltage and current, with sparklines
+- `BB.LiveView.Panel.Imu` - orientation as roll, pitch and yaw, angular velocity and acceleration
+- `BB.LiveView.Panel.Range` - the distance a range sensor reads
+
+Write your own with `use BB.LiveView.Panel`; see
+[Write Your Own Panel](https://hexdocs.pm/bb_liveview/write-a-custom-panel.html).
 
 ### Event Stream
 
@@ -302,6 +340,10 @@ mix phx.server
 ```
 
 Visit `http://localhost:4000` to see the dashboard with a simulated WidowX-200 style robot arm.
+
+The server serves the built files in `priv/static` and doesn't rebuild
+them. After changing anything in `assets/`, run `mix assets.build` (live
+reload picks up the result), and commit the rebuilt files.
 
 ## Requirements
 

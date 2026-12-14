@@ -37,7 +37,9 @@ and [What looks different](#what-looks-different) afterwards.
 |---|---|
 | Mount the dashboard with `bb_dashboard` and nothing more | [Update the dependency](#step-1-update-the-dependency) |
 | Pass `drive:` to `bb_dashboard` | Also [move it into a `drive` panel](#step-2-move-drive-into-a-drive-panel) |
+| Pass `bb_dashboard` any option besides `robot:`, `drive:` and `ice_servers:` | Remove it: 0.6 ignored it, and 0.7 fails to compile |
 | Installed `bb_liveview` by hand rather than with its installer | Also [check the formatter](#step-3-check-the-formatter) |
+| Call `BB.LiveView.Drive` yourself | See [Drive](#if-you-called-bb-liveview-drive) |
 | Render the dashboard's components in a LiveView of your own | See [Components](#if-you-rendered-the-dashboard-s-components) |
 | Restyle the dashboard from your own stylesheet | See [Styles](#if-you-restyled-the-dashboard) |
 
@@ -149,10 +151,11 @@ it installed already has it.
 
 ## Driving is per robot
 
-In 0.6, driving belonged to a mount: one `bb_dashboard` could have `drive:`
-and another, for the same robot, not. In 0.7 it belongs to the robot. Every
-dashboard for a robot whose `dashboard` section has a `drive` panel can
-drive it, wherever it is mounted.
+In 0.6, driving belonged to a mount: a robot mounted from two routers could
+have `drive:` in one and not the other. In 0.7 it belongs to the robot.
+Every dashboard for a robot whose `dashboard` section has a `drive` panel
+can drive it, wherever it is mounted. A robot can be mounted only once in a
+router, as in 0.6.
 
 If some of the people who can open the dashboard shouldn't drive the robot:
 
@@ -163,6 +166,19 @@ If some of the people who can open the dashboard shouldn't drive the robot:
 The drive functions are given only the robot, not who is driving, so they
 can't tell one person from another.
 
+The drive panel calls `publish` whether or not the robot is armed, as 0.6
+did; it only tells the user to arm it. Send actuator commands from
+`publish` with the `BB.Actuator` functions, and a disarmed robot refuses
+them. A `publish` that moves the robot some other way must check
+`BB.Safety.armed?/1` itself.
+
+## If you called `BB.LiveView.Drive`
+
+Its `new!/1` and the `%BB.LiveView.Drive{}` struct are gone, and its
+other functions are internal to the dashboard. A `drive` panel's
+options are the drive now. Call your `publish` and `stop` functions
+directly.
+
 ## If you rendered the dashboard's components
 
 The LiveComponents behind the dashboard's panels, under
@@ -170,8 +186,13 @@ The LiveComponents behind the dashboard's panels, under
 `EventStream` and the rest), are no longer public: they are internal to the
 dashboard, and can change in any release. The function components in
 `BB.LiveView.Components` itself are public, and are what panels are built
-from, but two have changed: `widget/1` is gone, replaced by `panel/1`, and
-`empty_state/1` no longer takes `icon`.
+from, but two have changed:
+
+- `widget/1` is gone, replaced by `panel/1`. Rename `<:actions>` to
+  `<:action>`, and put a `<.spinner />` in the body where you used
+  `loading`. See `BB.LiveView.Components.panel/1` for its `cell` slot and
+  `message`.
+- `empty_state/1` no longer takes `icon`.
 
 Build the page out of the dashboard instead. Declare a screen for what you
 showed, with the built-in panels, and write the rest as panel modules with

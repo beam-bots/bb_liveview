@@ -106,8 +106,13 @@ scope "/" do
 end
 ```
 
-Motion controls stay disabled until you arm the robot from the safety pill;
-this is the running robot's safety state, not a dashboard setting.
+Joint sliders stay disabled until you arm the robot from the safety pill,
+and a command can only run in the states it allows; this is the running
+robot's safety state, not a dashboard setting. The `drive` panel isn't held
+back: it only reminds the user to arm, and calls `publish` either way. Send
+actuator commands from `publish` with the `BB.Actuator` functions, which a
+disarmed robot refuses; a `publish` that moves hardware some other way must
+check `BB.Safety.armed?/1` itself.
 
 ## Screens
 
@@ -207,9 +212,10 @@ that also implements `BB.Camera` — and previews it over WebRTC with
 `bb_camera_webrtc`.
 
 1. **Video does not go through PubSub or the LiveView socket.** Frames reach
-   the browser over WebRTC; the socket carries only the signalling that sets
-   the connection up. PubSub carries camera *lifecycle* events only (capture
-   started or ended), which the dashboard uses to refresh the camera list.
+   the browser over WebRTC. The socket carries the signalling that sets the
+   connection up and any annotation layers (rule 9). PubSub carries capture
+   lifecycle events, which the dashboard uses to refresh the camera list, and
+   the annotations estimators publish beneath a camera.
 2. **Previews need `bb_camera_webrtc`, and a raw `:I420` camera.** Both
    `bb_camera` and `bb_camera_webrtc` are optional. Without `bb_camera` there
    are no cameras; without `bb_camera_webrtc` cameras are listed and the panel

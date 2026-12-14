@@ -167,8 +167,8 @@ The drive functions are given only the robot, not who is driving, so they
 can't tell one person from another.
 
 In 0.6 the drive panel called `publish` whether or not the robot was
-armed. In 0.7 ticks only call `publish` while the robot is armed, and
-disarming while someone has control calls `stop`.
+armed. In 0.7 control can only be taken while the robot is armed, and
+disarming releases control and calls `stop`.
 
 ## If you called `BB.LiveView.Drive`
 

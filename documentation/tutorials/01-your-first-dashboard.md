@@ -243,7 +243,8 @@ Only there when you ask for it, with `--drive` or a `drive` panel of your
 own. While you have control and hold a direction, it calls your `publish`
 function with a throttle and turn on every tick, and your `stop` function
 when you let go. Like the joint sliders, it does nothing until the robot
-is armed. See `BB.LiveView.Drive`.
+is armed: **Take control** stays disabled, and disarming takes control
+away again. See `BB.LiveView.Drive`.
 
 ### Parameters (`parameters`)
 

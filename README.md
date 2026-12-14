@@ -247,7 +247,7 @@ end
 - Hold the arrow keys, WASD (by position, so any keyboard layout) or the on-screen pad for throttle and turn
 - While a key is held the browser sends a tick 20 times a second (`:rate`), and `publish(robot, throttle, turn)` is called with each in -1..1, multiplied by `:throttle_scale` and `:turn_scale` (both 1.0 unless given); `stop(robot)` is called when you let go, release control (**Release** or Esc), or the window loses focus
 - Throttle is positive forwards and turn positive to the left
-- Ticks only call `publish` while the robot is armed. Disarming while you have control calls `stop`
+- You can only take control while the robot is armed. Disarming releases control and calls `stop`, and arming again doesn't give it back
 - The same contract as bb_tui's drive extension, so one pair of functions serves both
 
 Ticks stop arriving if the browser goes away, so `publish` should keep the robot moving only briefly after each one. See `BB.LiveView.Drive`.

@@ -205,8 +205,8 @@ asks for each tick, so if it hangs or loses its connection, the ticks stop
 and `stop` may never be called. Have `publish` keep the robot moving only
 briefly, such as by sending a velocity command with a short duration.
 
-Ticks only call `publish` while the robot is armed, and disarming while
-someone has control calls `stop`. `BB.LiveView.Drive` has an example and
+**Take control** only works while the robot is armed. Disarming releases
+control and calls `stop`, so arming again never sets the robot moving. `BB.LiveView.Drive` has an example and
 the rest of the options.
 
 ## On narrow windows

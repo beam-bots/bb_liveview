@@ -9,9 +9,11 @@ if Code.ensure_loaded?(Igniter) do
     #{@shortdoc}
 
     Imports the package's formatter rules, gives the robot a `dashboard`
-    section, and mounts the BB dashboard inside your Phoenix router. Running
-    it again changes nothing: a router that already has a `bb_dashboard` for
-    the robot, at any path, is left as it is.
+    section, mounts the BB dashboard inside your Phoenix router, and adds a
+    `Plug.Static` to your endpoint that serves the dashboard's assets from
+    `/__bb_assets__/`. Running it again changes nothing: a router that
+    already has a `bb_dashboard` for the robot, at any path, is left as it
+    is.
 
     The `dashboard` section adds `BB.LiveView.Dashboard` to the robot's
     extensions and declares two screens to start from: **Operate**, with the
@@ -356,6 +358,10 @@ if Code.ensure_loaded?(Igniter) do
 
           import BB.LiveView.Router
           bb_dashboard #{inspect(path)}, robot: #{inspect(robot_module)}
+
+      Then serve the dashboard's assets from your endpoint, before `Plug.Session`:
+
+          plug Plug.Static, at: "#{@bb_assets_path}", from: {:bb_liveview, "priv/static"}, gzip: false
       """
     end
   end

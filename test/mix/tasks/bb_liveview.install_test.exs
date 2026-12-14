@@ -377,6 +377,7 @@ defmodule Mix.Tasks.BbLiveview.InstallTest do
         |> apply_igniter!()
         |> Igniter.compose_task("bb_liveview.install")
         |> assert_has_notice(&String.contains?(&1, "bb_dashboard"))
+        |> assert_has_notice(&String.contains?(&1, ~s(plug Plug.Static, at: "/__bb_assets__")))
       end)
     end
 

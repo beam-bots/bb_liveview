@@ -3,24 +3,20 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.DashboardLive do
-  @moduledoc """
-  Main LiveView for the BB Dashboard.
+  @moduledoc false
 
-  A status strip — the robot, its connection, a tab per screen, the running
-  commands and the safety pill — over the chosen screen. Screens come from
-  the robot's `dashboard` section (see `BB.LiveView.Dashboard`), or the
-  defaults when it has none. The screen is part of the URL (`?screen=tune`),
-  so it can be linked to and survives a reload.
-
-  Only the chosen screen's panels are rendered. This process subscribes to
-  the robot and forwards each message to the panels that are on screen.
-
-  Panels that watch topics (see `BB.LiveView.Panel.watch/3`) are handed the
-  newest message on each, batched to their refresh rate. Which topics each
-  watches, and what is waiting for it, is kept in the socket's private
-  state rather than its assigns, so a message nobody is shown doesn't cause
-  a render.
-  """
+  # The dashboard page: a status strip (the robot, its connection, a tab per
+  # screen, the running commands and the safety pill) over the chosen screen.
+  # The screen is part of the URL (`?screen=tune`), so it can be linked to and
+  # survives a reload.
+  #
+  # Only the chosen screen's panels are rendered. This process subscribes to
+  # the robot and forwards each message to the panels that are on screen.
+  #
+  # Panels that watch topics are handed the newest message on each, batched
+  # to their refresh rate. Which topics each watches, and what is waiting for
+  # it, is kept in the socket's private state rather than its assigns, so a
+  # message nobody is shown doesn't cause a render.
 
   use Phoenix.LiveView, layout: {BB.LiveView.Layouts, :app}
 

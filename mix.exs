@@ -85,6 +85,18 @@ defmodule BB.LiveView.MixProject do
         Reference: ~r/reference\//,
         "DSL Reference": ~r/dsls\//
       ],
+      groups_for_modules: [
+        Mounting: [BB.LiveView, BB.LiveView.Router],
+        Screens: [
+          BB.LiveView.Dashboard,
+          BB.LiveView.Dashboard.Screen,
+          BB.LiveView.Dashboard.Region,
+          BB.LiveView.Dashboard.Panel,
+          BB.LiveView.Drive
+        ],
+        Panels: [BB.LiveView.Panel, BB.LiveView.Components, ~r/^BB\.LiveView\.Panel\./],
+        Cameras: [BB.LiveView.Camera, BB.LiveView.Camera.BBCamera]
+      ],
       source_ref: "main",
       source_url: "https://github.com/beam-bots/bb_liveview"
     ]

@@ -81,9 +81,10 @@ defmodule BB.LiveView.Drive do
         BB.Actuator.set_velocity(robot, :drive_motor, throttle * @max_speed, duration: 250)
       end
 
-  Ticks only call `publish` while the robot is armed, and disarming while
-  someone has control calls `stop`, so a `publish` that sets a speed which
-  lasts, rather than one that runs out, is still stopped by a disarm.
+  Control can only be taken while the robot is armed, and a disarm releases
+  it and calls `stop`, so a `publish` that sets a speed which lasts, rather
+  than one that runs out, is still stopped by a disarm. Arming again doesn't
+  give control back.
 
   ## Options
 

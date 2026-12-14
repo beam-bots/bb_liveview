@@ -14,11 +14,12 @@ defmodule BB.LiveView.Components.Drive do
   # last one is let go. Releasing control, with the button or Esc, stops the
   # robot too.
   #
-  # Ticks are dropped while the robot isn't armed, asked of `BB.Safety` on
-  # each one rather than read from `@armed`, which follows the state machine's
-  # messages and so lags a disarm. A disarm while in control calls `stop`, so
-  # that a `publish` which latched a speed somewhere other than an actuator
-  # doesn't resume it when the robot is armed again.
+  # Control can only be taken while the robot is armed, and a disarm releases
+  # it, calling `stop`, so arming again never resumes driving by itself and a
+  # `publish` that latched a speed somewhere other than an actuator is
+  # stopped. Taking control and each tick ask `BB.Safety` rather than reading
+  # `@armed`, which follows the state machine's messages and so lags a disarm
+  # (and could be stale in a page that sends events of its own).
 
   use Phoenix.LiveComponent
 
@@ -31,8 +32,7 @@ defmodule BB.LiveView.Components.Drive do
 
   @impl Phoenix.LiveComponent
   def update(%{event: {:armed_changed, false}}, %{assigns: %{in_control: true}} = socket) do
-    Drive.stop(socket.assigns.drive, socket.assigns.robot_module)
-    {:ok, assign(socket, armed: false, throttle: 0.0, turn: 0.0)}
+    {:ok, socket |> release() |> assign(:armed, false)}
   end
 
   def update(%{event: {:armed_changed, armed}}, socket) do
@@ -69,7 +69,7 @@ defmodule BB.LiveView.Components.Drive do
             data-role="drive-control"
             phx-click="toggle_control"
             phx-target={@myself}
-            disabled={not @available}
+            disabled={not @available or (not @armed and not @in_control)}
           >
             {if @in_control, do: "Release", else: "Take control"}
           </button>
@@ -128,15 +128,16 @@ defmodule BB.LiveView.Components.Drive do
 
   @impl Phoenix.LiveComponent
   def handle_event("toggle_control", _params, %{assigns: %{in_control: true}} = socket) do
-    release(socket)
+    {:noreply, release(socket)}
   end
 
   def handle_event("toggle_control", _params, socket) do
-    {:noreply, assign(socket, in_control: true, armed: armed?(socket.assigns.robot_module))}
+    armed = armed?(socket.assigns.robot_module)
+    {:noreply, assign(socket, in_control: armed, armed: armed)}
   end
 
   def handle_event("release_control", _params, %{assigns: %{in_control: true}} = socket) do
-    release(socket)
+    {:noreply, release(socket)}
   end
 
   def handle_event("release_control", _params, socket), do: {:noreply, socket}
@@ -154,7 +155,7 @@ defmodule BB.LiveView.Components.Drive do
         {:noreply, assign(socket, armed: true, throttle: throttle, turn: turn)}
 
       true ->
-        {:noreply, assign(socket, armed: false, throttle: 0.0, turn: 0.0)}
+        {:noreply, socket |> release() |> assign(:armed, false)}
     end
   end
 
@@ -170,7 +171,7 @@ defmodule BB.LiveView.Components.Drive do
 
   defp release(socket) do
     Drive.stop(socket.assigns.drive, socket.assigns.robot_module)
-    {:noreply, assign(socket, in_control: false, throttle: 0.0, turn: 0.0)}
+    assign(socket, in_control: false, throttle: 0.0, turn: 0.0)
   end
 
   defp pad_keys do

@@ -13,6 +13,12 @@ defmodule BB.LiveView.Components.Drive do
   # on the on-screen pad into `"drive"` ticks, and a `"drive_stop"` when the
   # last one is let go. Releasing control, with the button or Esc, stops the
   # robot too.
+  #
+  # Ticks are dropped while the robot isn't armed, asked of `BB.Safety` on
+  # each one rather than read from `@armed`, which follows the state machine's
+  # messages and so lags a disarm. A disarm while in control calls `stop`, so
+  # that a `publish` which latched a speed somewhere other than an actuator
+  # doesn't resume it when the robot is armed again.
 
   use Phoenix.LiveComponent
 
@@ -24,6 +30,11 @@ defmodule BB.LiveView.Components.Drive do
   end
 
   @impl Phoenix.LiveComponent
+  def update(%{event: {:armed_changed, false}}, %{assigns: %{in_control: true}} = socket) do
+    Drive.stop(socket.assigns.drive, socket.assigns.robot_module)
+    {:ok, assign(socket, armed: false, throttle: 0.0, turn: 0.0)}
+  end
+
   def update(%{event: {:armed_changed, armed}}, socket) do
     {:ok, assign(socket, :armed, armed)}
   end
@@ -132,13 +143,18 @@ defmodule BB.LiveView.Components.Drive do
 
   def handle_event("drive", %{"throttle" => throttle, "turn" => turn}, socket)
       when is_number(throttle) and is_number(turn) do
-    if socket.assigns.in_control do
-      {throttle, turn} =
-        Drive.tick(socket.assigns.drive, socket.assigns.robot_module, throttle, turn)
+    %{in_control: in_control, drive: drive, robot_module: robot} = socket.assigns
 
-      {:noreply, assign(socket, throttle: throttle, turn: turn)}
-    else
-      {:noreply, socket}
+    cond do
+      not in_control ->
+        {:noreply, socket}
+
+      armed?(robot) ->
+        {throttle, turn} = Drive.tick(drive, robot, throttle, turn)
+        {:noreply, assign(socket, armed: true, throttle: throttle, turn: turn)}
+
+      true ->
+        {:noreply, assign(socket, armed: false, throttle: 0.0, turn: 0.0)}
     end
   end
 

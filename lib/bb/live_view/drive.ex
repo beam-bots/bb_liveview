@@ -81,11 +81,9 @@ defmodule BB.LiveView.Drive do
         BB.Actuator.set_velocity(robot, :drive_motor, throttle * @max_speed, duration: 250)
       end
 
-  The panel calls `publish` whether or not the robot is armed; it only tells
-  the user to arm it, unlike the joint sliders, which are disabled while the
-  robot is disarmed. Send actuator commands with the `BB.Actuator`
-  functions, as above, and a disarmed robot refuses them. A `publish` that
-  moves the robot some other way must check `BB.Safety.armed?/1` itself.
+  Ticks only call `publish` while the robot is armed, and disarming while
+  someone has control calls `stop`, so a `publish` that sets a speed which
+  lasts, rather than one that runs out, is still stopped by a disarm.
 
   ## Options
 

@@ -242,10 +242,8 @@ Lists the robot's commands, grouped by category:
 Only there when you ask for it, with `--drive` or a `drive` panel of your
 own. While you have control and hold a direction, it calls your `publish`
 function with a throttle and turn on every tick, and your `stop` function
-when you let go. Unlike the joint sliders it stays enabled while the robot
-is disarmed, so send actuator commands from `publish` with the
-`BB.Actuator` functions, which a disarmed robot refuses. See
-`BB.LiveView.Drive`.
+when you let go. Like the joint sliders, it does nothing until the robot
+is armed. See `BB.LiveView.Drive`.
 
 ### Parameters (`parameters`)
 

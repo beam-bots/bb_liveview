@@ -108,11 +108,9 @@ end
 
 Joint sliders stay disabled until you arm the robot from the safety pill,
 and a command can only run in the states it allows; this is the running
-robot's safety state, not a dashboard setting. The `drive` panel isn't held
-back: it only reminds the user to arm, and calls `publish` either way. Send
-actuator commands from `publish` with the `BB.Actuator` functions, which a
-disarmed robot refuses; a `publish` that moves hardware some other way must
-check `BB.Safety.armed?/1` itself.
+robot's safety state, not a dashboard setting. The `drive` panel only
+calls `publish` while the robot is armed, and calls `stop` when it is
+disarmed while someone has control.
 
 ## Screens
 

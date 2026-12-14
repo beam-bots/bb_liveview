@@ -37,11 +37,27 @@ defmodule BB.LiveView.Drive do
 
       dashboard do
         screen :operate do
+          main do
+            visualisation()
+            camera()
+          end
+
           side do
             drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+            commands()
+            joints()
+          end
+        end
+
+        screen :tune do
+          main do
+            parameters()
           end
         end
       end
+
+  A `dashboard` section replaces the default screens, so put the `drive` line
+  in a screen you already declare rather than in one on its own.
 
   Once its user takes control, the
   arrow keys (or WASD) and an on-screen pad set a throttle (up/down) and a turn
@@ -65,6 +81,12 @@ defmodule BB.LiveView.Drive do
         BB.Actuator.set_velocity(robot, :drive_motor, throttle * @max_speed, duration: 250)
       end
 
+  The panel calls `publish` whether or not the robot is armed; it only tells
+  the user to arm it, unlike the joint sliders, which are disabled while the
+  robot is disarmed. Send actuator commands with the `BB.Actuator`
+  functions, as above, and a disarmed robot refuses them. A `publish` that
+  moves the robot some other way must check `BB.Safety.armed?/1` itself.
+
   ## Options
 
   #{Spark.Options.docs(@schema)}
@@ -78,16 +100,15 @@ defmodule BB.LiveView.Drive do
   @spec schema() :: keyword()
   def schema, do: @schema
 
-  @doc "Whether the panel's `publish` and `stop` functions exist."
+  @doc false
   @spec available?(Panel.t()) :: boolean()
   def available?(%Panel{type: :drive, publish: {pmod, pfun}, stop: {smod, sfun}}) do
     exported?(pmod, pfun, 3) and exported?(smod, sfun, 1)
   end
 
-  @doc """
-  Calls `publish` with the throttle and turn, each clamped to -1.0..1.0 and
-  then scaled. Returns the values sent.
-  """
+  # Clamps the throttle and turn to -1.0..1.0 before scaling them, so a
+  # browser can't ask for more than the panel's scales allow.
+  @doc false
   @spec tick(Panel.t(), module(), number(), number()) :: {float(), float()}
   def tick(%Panel{type: :drive} = drive, robot, throttle, turn) do
     throttle = clamp(throttle) * drive.throttle_scale
@@ -96,7 +117,7 @@ defmodule BB.LiveView.Drive do
     {throttle, turn}
   end
 
-  @doc "Calls `stop`."
+  @doc false
   @spec stop(Panel.t(), module()) :: :ok
   def stop(%Panel{type: :drive} = drive, robot) do
     call(drive.stop, [robot])

@@ -46,13 +46,19 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
   defp note(text),
     do: %Message{wall_time: System.os_time(:nanosecond), payload: %Note{text: text}}
 
+  # Opens the topic's row, if it isn't already, to show its latest message's
+  # fields.
   defp field_value(view, name) do
+    unless has_element?(view, "[data-role=event-fields]") do
+      view |> element("[data-role=event-row] button") |> render_click()
+    end
+
     view
     |> render()
     |> Floki.parse_document!()
-    |> Floki.find(".bb-event-field")
+    |> Floki.find("[data-role=event-fields] .bb-event-field")
     |> Enum.find_value(fn field ->
-      if Floki.find(field, ".bb-event-field-name") |> Floki.text() == "#{name}:" do
+      if Floki.find(field, ".bb-event-field-name") |> Floki.text() == name do
         field |> Floki.find(".bb-event-field-value") |> Floki.text()
       end
     end)
@@ -107,7 +113,7 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
     assert field_value(view, "text") == "a" <> String.duplicate("é", 99) <> "…"
   end
 
-  describe "parameter changes" do
+  describe "summaries" do
     defp changed(old_value, new_value) do
       %Message{
         wall_time: System.os_time(:nanosecond),
@@ -142,6 +148,14 @@ defmodule BB.LiveView.Components.EventStreamFormatTest do
       show(view, [:param, :limits, :max_throttle], changed(nil, 0.3))
 
       assert summary(view) == "0.300"
+    end
+
+    test "summarise any other payload by its first fields", %{conn: conn} do
+      {:ok, view, _html} = mount_host(conn)
+
+      show(view, [:sensor, :notes], note("a note that is longer than the summary allows"))
+
+      assert summary(view) == "text a note that is longer th…"
     end
   end
 end

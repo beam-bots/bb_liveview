@@ -6,9 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # How the dashboard's assets are served
 
-The dashboard needs two files from this package, `dashboard.js` and
-`dashboard.css`. Its layout always requests them from `/__bb_assets__/` at
-the root of your site, wherever the dashboard itself is mounted.
+The dashboard needs three files from this package: `dashboard.js`,
+`dashboard.css` and the logo, `logo.svg`. It always requests them from
+`/__bb_assets__/` at the root of your site, wherever the dashboard itself is
+mounted.
 
 ## Why they're served from the endpoint
 
@@ -36,14 +37,14 @@ plug Plug.Static,
 `mix igniter.install bb_liveview` adds this plug, before your other
 `Plug.Static`.
 
-## Why not `BB.LiveView.Plugs.Static`
+## Why not the router's asset plug
 
-`BB.LiveView.Plugs.Static` serves the generated asset route. It takes the
-file name from that route's `:file` parameter, so it only works inside the
-router. Plugged into an endpoint, it finds no file name and answers every
+The plug behind the generated asset route is internal to `bb_liveview`. It
+takes the file name from that route's `:file` parameter, so it only works
+inside the router. Plugged into an endpoint, it finds no file name and answers every
 request with a 404.
 
 ## Related guides
 
-- [Your first dashboard](01-your-first-dashboard.html)
-- [Customise the dashboard layout](customise-dashboard-layout.html)
+- [Your first dashboard](../tutorials/01-your-first-dashboard.md)
+- [Customise the dashboard's screens](../how-to/customise-dashboard-layout.md)

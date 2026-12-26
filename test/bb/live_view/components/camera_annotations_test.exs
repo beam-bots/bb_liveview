@@ -15,6 +15,8 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
     only: [
       assert_push_event: 3,
       element: 2,
+      element: 3,
+      has_element?: 1,
       has_element?: 2,
       live: 2,
       refute_push_event: 4,
@@ -25,6 +27,7 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
   alias BB.LiveView.AnnotatedRobot
   alias BB.LiveView.Components.Cameras
   alias BB.LiveView.Sighting
+  alias BB.LiveView.TwoCameraRobot
 
   @moduletag cameras: [
                %{
@@ -138,8 +141,8 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       test = self()
 
       stub(Cameras, :update, fn
-        %{event: {:sensor_message, path, _message}} = assigns, socket ->
-          send(test, {:sensor_message_reached, path})
+        %{event: {:messages, messages}} = assigns, socket ->
+          for {path, _message} <- messages, do: send(test, {:sensor_message_reached, path})
           call_original(Cameras, :update, [assigns, socket])
 
         assigns, socket ->
@@ -149,7 +152,7 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       :ok
     end
 
-    test "is only what is published beneath a watched camera", %{conn: conn} do
+    test "is only what is published on or beneath a watched camera", %{conn: conn} do
       view = live_cameras(conn)
       allow(Cameras, self(), view.pid)
 
@@ -157,23 +160,91 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
       publish([:sensor, :elsewhere], at: {1, 1})
       publish([:sensor, :head, :eye], at: {1, 1})
       publish(@markers, at: {1, 1})
-      render(view)
+      drain(view)
 
       assert_received {:sensor_message_reached, @markers}
+      assert_received {:sensor_message_reached, [:sensor, :head, :eye]}
       refute_received {:sensor_message_reached, [:sensor, :tail, :markers]}
       refute_received {:sensor_message_reached, [:sensor, :elsewhere]}
-      refute_received {:sensor_message_reached, [:sensor, :head, :eye]}
     end
 
     test "is nothing once the camera stops being watched", %{conn: conn} do
       view = live_cameras(conn)
       allow(Cameras, self(), view.pid)
 
-      view |> element("[data-camera=eye] [data-role=camera-toggle]") |> render_click()
+      view |> element("[data-role=camera-toggle][data-camera=eye]") |> render_click()
       publish(@markers, at: {1, 1})
-      render(view)
+      drain(view)
 
       refute_received {:sensor_message_reached, @markers}
+    end
+  end
+
+  describe "two camera panels on one screen" do
+    @describetag cameras: [
+                   %{
+                     robot: TwoCameraRobot,
+                     name: :eye,
+                     path: [:sensor, :base_link, :eye],
+                     status: :capturing
+                   },
+                   %{
+                     robot: TwoCameraRobot,
+                     name: :tail,
+                     path: [:sensor, :base_link, :tail],
+                     status: :capturing
+                   }
+                 ]
+
+    setup do
+      start_supervised!(TwoCameraRobot)
+      test = self()
+
+      stub(Cameras, :update, fn
+        %{event: {:messages, messages}} = assigns, socket ->
+          for {path, _message} <- messages,
+              do: send(test, {:sensor_message_reached, socket.assigns.id, path})
+
+          call_original(Cameras, :update, [assigns, socket])
+
+        assigns, socket ->
+          call_original(Cameras, :update, [assigns, socket])
+      end)
+
+      :ok
+    end
+
+    test "are titled after their cameras", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/two_camera_robot?screen=watch")
+
+      assert has_element?(element(view, "[data-panel=watch-camera] .bb-panel-title", "Eye"))
+      assert has_element?(element(view, "[data-panel=watch-camera-2] .bb-panel-title", "Tail"))
+    end
+
+    test "each get the annotations for their own camera", %{conn: conn} do
+      {:ok, view, _html} = live(conn, "/two_camera_robot?screen=watch")
+      allow(Cameras, self(), view.pid)
+      drain(view)
+
+      BB.publish(
+        TwoCameraRobot,
+        [:sensor, :base_link, :eye, :markers],
+        BB.Message.new!(Sighting, :eye, at: {1, 1})
+      )
+
+      BB.publish(
+        TwoCameraRobot,
+        [:sensor, :base_link, :tail, :markers],
+        BB.Message.new!(Sighting, :tail, at: {1, 1})
+      )
+
+      drain(view)
+
+      assert_received {:sensor_message_reached, "watch-camera",
+                       [:sensor, :base_link, :eye, :markers]}
+
+      assert_received {:sensor_message_reached, "watch-camera-2",
+                       [:sensor, :base_link, :tail, :markers]}
     end
   end
 
@@ -273,8 +344,18 @@ defmodule BB.LiveView.Components.CameraAnnotationsTest do
 
   defp live_cameras(conn) do
     {:ok, view, _html} = live(conn, "/annotated_robot")
-    view |> element("[data-role=view-tab][data-tab=cameras]") |> render_click()
+    view |> element("[data-role=view-tab][data-panel=operate-camera]") |> render_click()
     view
+  end
+
+  # The dashboard hands a message to a panel with `send_update/3`, which is
+  # itself a message to the dashboard, queued behind anything already
+  # waiting. A message published before one render is delivered by the
+  # dashboard before it, but reaches the panel only after it; a second
+  # render waits for that.
+  defp drain(view) do
+    render(view)
+    render(view)
   end
 
   defp publish(path, attrs, opts \\ []) do

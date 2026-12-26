@@ -3,10 +3,17 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.ParameterRobot do
-  @moduledoc """
-  A robot whose parameters cover each type the parameters widget can render,
-  including unit-typed parameters with and without bounds.
-  """
+  @moduledoc false
+
+  # A robot whose parameters cover each type the parameters widget can render,
+  # including unit-typed parameters with and without bounds, in nested groups,
+  # at the top level, and across a bridge.
+  #
+  # Tests seed the bridge's remote parameters with
+  # `BB.Test.ParameterBridge.set_remote_params/2` once the robot is running:
+  # the bridge has no options schema, so passing them as options fails `bb`'s
+  # child-spec verifier.
+
   use BB
 
   settings do
@@ -29,7 +36,23 @@ defmodule BB.LiveView.ParameterRobot do
       param(:profile, type: :atom, default: :linear)
       param(:label, type: :string, default: "waist")
       param(:inverted, type: :boolean, default: false)
+
+      group :limits do
+        param(:speed, type: :float, default: 1.0)
+      end
     end
+
+    group :servos do
+      group :left_wheel do
+        group :pid do
+          param(:kp, type: :float, default: 2.0, min: 0.0, max: 10.0)
+        end
+      end
+    end
+
+    param(:volume, type: :integer, default: 3)
+
+    bridge(:flight, BB.Test.ParameterBridge)
   end
 
   topology do

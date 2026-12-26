@@ -1,0 +1,202 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Cameras */
+
+.bb-cameras {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bb-cameras-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 12px;
+}
+
+.bb-camera-grid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bb-camera-grid-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  align-content: start;
+  gap: var(--bb-gap);
+}
+
+.bb-camera {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* The video area: striped where there are no pixels yet, so an empty feed
+   reads as a feed rather than as a blank panel. */
+.bb-camera-view {
+  position: relative;
+  flex: 1;
+  min-height: 200px;
+  border-radius: var(--bb-radius);
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    135deg,
+    var(--bb-feed) 0 16px,
+    var(--bb-feed-2) 16px 32px
+  );
+}
+
+.bb-camera-grid-compare .bb-camera-view {
+  flex: none;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+}
+
+.bb-camera-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 48px 16px 16px;
+  text-align: center;
+  font: 600 13px var(--bb-font-mono);
+  color: var(--bb-muted);
+}
+
+.bb-camera-stage {
+  position: absolute;
+  inset: 0;
+}
+
+.bb-camera-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Exactly the video's box. Each layer is an <svg> whose preserveAspectRatio
+   follows the video's object-fit, so it lands on the picture inside the box. */
+.bb-camera-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.bb-camera-overlay svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.bb-camera-caption {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+}
+
+.bb-camera-label {
+  padding: 4px 9px;
+  border-radius: 4px;
+  background: var(--bb-tile);
+  color: var(--bb-text);
+  font: 700 13px var(--bb-font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bb-camera-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bb-camera-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The hook fills this with a toggle per layer, and empties it when the last
+   layer clears or expires. */
+.bb-camera-layers:not(:has(.bb-camera-layer-toggle)) {
+  display: none;
+}
+
+.bb-camera-layers-label {
+  margin-right: 2px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--bb-muted);
+}
+
+.bb-camera-layer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 2px solid var(--bb-line);
+  border-radius: var(--bb-radius-sm);
+  background: var(--bb-tile-2);
+  color: var(--bb-text);
+  font: 700 14px var(--bb-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The swatch takes the layer's own colour, which the hook sets from what the
+   layer draws. */
+.bb-camera-layer-toggle::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--bb-bg);
+  border-radius: 3px;
+  background: var(--bb-swatch, var(--bb-muted));
+}
+
+.bb-camera-layer-toggle:hover {
+  border-color: var(--bb-line-strong);
+}
+
+.bb-camera-layer-toggle:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+}
+
+.bb-camera-layer-toggle[aria-pressed="true"] {
+  border-color: var(--bb-button);
+  background: var(--bb-button);
+  color: var(--bb-button-ink);
+}
+
+.bb-camera-stream {
+  margin-left: auto;
+  font: 600 13px var(--bb-font-mono);
+  color: var(--bb-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.bb-camera-playback:not(:empty)::before {
+  content: " · ";
+}

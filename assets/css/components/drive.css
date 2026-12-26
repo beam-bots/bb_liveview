@@ -1,0 +1,155 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Drive */
+
+/* The pad is a fixed size, so the panel never shrinks below it: on a grid
+   screen its row grows to fit rather than clipping the pad. */
+.bb-drive {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+
+.bb-drive-body {
+  flex: 1 0 auto;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 4px;
+  padding-bottom: 0;
+}
+
+.bb-drive-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(64px, 1fr));
+  gap: 6px;
+  align-self: center;
+  width: 100%;
+  max-width: 280px;
+  max-height: 170px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bb-drive-key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 2px solid var(--bb-line-strong);
+  border-radius: var(--bb-radius-sm);
+  background: var(--bb-tile-2);
+  color: var(--bb-text);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  /* Holding a pad key must not scroll or zoom the page. */
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.bb-drive-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bb-drive-key:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+}
+
+.bb-drive-key[data-held] {
+  border-color: var(--bb-button);
+  background: var(--bb-button);
+  color: var(--bb-button-ink);
+}
+
+.bb-drive-keycap {
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  font: 700 13px var(--bb-font-mono);
+  opacity: 0.8;
+}
+
+.bb-drive-up {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.bb-drive-left {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.bb-drive-down {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.bb-drive-right {
+  grid-column: 3;
+  grid-row: 2;
+}
+
+.bb-drive-bars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  min-width: 0;
+}
+
+.bb-drive-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.bb-drive-bar-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bb-drive-bar-track {
+  position: relative;
+  height: 10px;
+  border: 1.5px solid var(--bb-line);
+  border-radius: 5px;
+  background: var(--bb-tile-2);
+}
+
+.bb-drive-bar-track::before {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: 50%;
+  width: 2px;
+  background: var(--bb-line-strong);
+}
+
+.bb-drive-bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: var(--bb-accent);
+}
+
+.bb-drive-note {
+  margin: 0;
+  padding: 10px 14px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bb-muted);
+  text-wrap: pretty;
+}

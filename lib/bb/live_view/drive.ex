@@ -3,44 +3,63 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Drive do
-  @schema Spark.Options.new!(
-            publish: [
-              type: {:tuple, [:atom, :atom]},
-              required: true,
-              doc:
-                "`{module, function}` called as `function(robot, throttle, turn)` on every tick."
-            ],
-            stop: [
-              type: {:tuple, [:atom, :atom]},
-              required: true,
-              doc: "`{module, function}` called as `function(robot)` when driving stops."
-            ],
-            rate: [
-              type: :pos_integer,
-              default: 20,
-              doc: "Ticks per second while a drive key is held."
-            ],
-            throttle_scale: [
-              type: {:or, [:float, :integer]},
-              default: 1.0,
-              doc: "Multiplies the throttle."
-            ],
-            turn_scale: [
-              type: {:or, [:float, :integer]},
-              default: 1.0,
-              doc: "Multiplies the turn."
-            ]
-          )
+  @schema [
+    publish: [
+      type: {:tuple, [:atom, :atom]},
+      required: true,
+      doc: "`{module, function}` called as `function(robot, throttle, turn)` on every tick."
+    ],
+    stop: [
+      type: {:tuple, [:atom, :atom]},
+      required: true,
+      doc: "`{module, function}` called as `function(robot)` when driving stops."
+    ],
+    rate: [
+      type: :pos_integer,
+      default: 20,
+      doc: "Ticks per second while a drive key is held."
+    ],
+    throttle_scale: [
+      type: {:or, [:float, :integer]},
+      default: 1.0,
+      doc: "Multiplies the throttle."
+    ],
+    turn_scale: [
+      type: {:or, [:float, :integer]},
+      default: 1.0,
+      doc: "Multiplies the turn."
+    ]
+  ]
 
   @moduledoc """
-  Hold-to-drive for the dashboard: the `:drive` option of
-  `BB.LiveView.Router.bb_dashboard/2`.
+  Hold-to-drive for the dashboard: the `drive` panel of
+  `BB.LiveView.Dashboard`.
 
-      bb_dashboard "/robot",
-        robot: MyRobot,
-        drive: [publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}]
+      dashboard do
+        screen :operate do
+          main do
+            visualisation()
+            camera()
+          end
 
-  With it the dashboard gets a Drive widget. Once its user takes control, the
+          side do
+            drive publish: {MyRobot.Drive, :tick}, stop: {MyRobot.Drive, :stop}
+            commands()
+            joints()
+          end
+        end
+
+        screen :tune do
+          main do
+            parameters()
+          end
+        end
+      end
+
+  A `dashboard` section replaces the default screens, so put the `drive` line
+  in a screen you already declare rather than in one on its own.
+
+  Once its user takes control, the
   arrow keys (or WASD) and an on-screen pad set a throttle (up/down) and a turn
   (left/right) of -1, 0 or 1, scaled by `:throttle_scale` and `:turn_scale`.
   While one is held, the browser asks for a tick `:rate` times a second and
@@ -62,6 +81,11 @@ defmodule BB.LiveView.Drive do
         BB.Actuator.set_velocity(robot, :drive_motor, throttle * @max_speed, duration: 250)
       end
 
+  Control can only be taken while the robot is armed, and a disarm releases
+  it and calls `stop`, so a `publish` that sets a speed which lasts, rather
+  than one that runs out, is still stopped by a disarm. Arming again doesn't
+  give control back.
+
   ## Options
 
   #{Spark.Options.docs(@schema)}
@@ -69,46 +93,32 @@ defmodule BB.LiveView.Drive do
 
   require Logger
 
-  defstruct [:publish, :stop, :rate, :throttle_scale, :turn_scale]
+  alias BB.LiveView.Dashboard.Panel
 
-  @type t :: %__MODULE__{
-          publish: {module(), atom()},
-          stop: {module(), atom()},
-          rate: pos_integer(),
-          throttle_scale: number(),
-          turn_scale: number()
-        }
+  @doc false
+  @spec schema() :: keyword()
+  def schema, do: @schema
 
-  @doc """
-  Validates the `:drive` option, raising `Spark.Options.ValidationError` if
-  it's malformed. Called when the router compiles.
-  """
-  @spec new!(keyword()) :: t()
-  def new!(opts) do
-    struct!(__MODULE__, Spark.Options.validate!(opts, @schema))
-  end
-
-  @doc "Whether the `publish` and `stop` functions exist."
-  @spec available?(t()) :: boolean()
-  def available?(%__MODULE__{publish: {pmod, pfun}, stop: {smod, sfun}}) do
+  @doc false
+  @spec available?(Panel.t()) :: boolean()
+  def available?(%Panel{type: :drive, publish: {pmod, pfun}, stop: {smod, sfun}}) do
     exported?(pmod, pfun, 3) and exported?(smod, sfun, 1)
   end
 
-  @doc """
-  Calls `publish` with the throttle and turn, each clamped to -1.0..1.0 and
-  then scaled. Returns the values sent.
-  """
-  @spec tick(t(), module(), number(), number()) :: {float(), float()}
-  def tick(%__MODULE__{} = drive, robot, throttle, turn) do
+  # Clamps the throttle and turn to -1.0..1.0 before scaling them, so a
+  # browser can't ask for more than the panel's scales allow.
+  @doc false
+  @spec tick(Panel.t(), module(), number(), number()) :: {float(), float()}
+  def tick(%Panel{type: :drive} = drive, robot, throttle, turn) do
     throttle = clamp(throttle) * drive.throttle_scale
     turn = clamp(turn) * drive.turn_scale
     call(drive.publish, [robot, throttle, turn])
     {throttle, turn}
   end
 
-  @doc "Calls `stop`."
-  @spec stop(t(), module()) :: :ok
-  def stop(%__MODULE__{} = drive, robot) do
+  @doc false
+  @spec stop(Panel.t(), module()) :: :ok
+  def stop(%Panel{type: :drive} = drive, robot) do
     call(drive.stop, [robot])
     :ok
   end

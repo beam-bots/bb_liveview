@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.CommandRobot.RunForever do
-  @moduledoc """
-  A command that never completes on its own — it stays running until cancelled.
+  @moduledoc false
 
-  Used to exercise the dashboard's handling of long-running/continuous commands.
-  """
+  # A command that never completes on its own — it stays running until cancelled.
+  #
+  # Used to exercise the dashboard's handling of long-running/continuous commands.
+
   use BB.Command
 
   @impl BB.Command
@@ -18,11 +19,27 @@ defmodule BB.LiveView.CommandRobot.RunForever do
   def result(%{result: result}), do: result
 end
 
+defmodule BB.LiveView.CommandRobot.Echo do
+  @moduledoc false
+
+  # A command that completes at once, returning its goal.
+
+  use BB.Command
+
+  @impl BB.Command
+  def handle_command(goal, _context, state), do: {:stop, :normal, %{state | result: goal}}
+
+  @impl BB.Command
+  def result(%{result: goal}), do: {:ok, goal}
+end
+
 defmodule BB.LiveView.CommandRobot do
-  @moduledoc """
-  A minimal robot exposing a single continuous command in a category, for
-  dashboard tests.
-  """
+  @moduledoc false
+
+  # A minimal robot for dashboard tests: two continuous commands sharing a
+  # one-at-a-time category, a command that takes an argument, and one that
+  # needs the robot armed.
+
   use BB
 
   settings do
@@ -38,6 +55,25 @@ defmodule BB.LiveView.CommandRobot do
       handler(BB.LiveView.CommandRobot.RunForever)
       allowed_states([:disarmed])
       category(:motion)
+    end
+
+    command :wander do
+      handler(BB.LiveView.CommandRobot.RunForever)
+      allowed_states([:disarmed])
+      category(:motion)
+    end
+
+    command :echo do
+      handler(BB.LiveView.CommandRobot.Echo)
+      allowed_states([:disarmed])
+
+      argument :message, :string do
+        required(true)
+      end
+    end
+
+    command :home do
+      handler(BB.LiveView.CommandRobot.Echo)
     end
   end
 

@@ -1,0 +1,190 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Commands panel */
+
+.bb-command {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bb-command-summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bb-muted);
+}
+
+.bb-command-category-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 0 4px;
+  border: none;
+  border-bottom: 1.5px solid var(--bb-line-strong);
+  background: none;
+  color: var(--bb-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bb-command-category-toggle:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+}
+
+.bb-command-caret {
+  width: 14px;
+  font-size: 12px;
+  color: var(--bb-muted);
+}
+
+.bb-command-category-name {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.bb-command-slots {
+  display: flex;
+  gap: 3px;
+  margin-left: 6px;
+}
+
+.bb-command-slot {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--bb-accent);
+  border-radius: 3px;
+}
+
+.bb-command-slot[data-filled="true"] {
+  background: var(--bb-accent);
+}
+
+.bb-command-capacity {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--bb-muted);
+}
+
+.bb-command-list-nested {
+  padding-left: 18px;
+}
+
+.bb-command-row {
+  display: grid;
+  grid-template-columns: 4px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--bb-line);
+}
+
+.bb-command-row::before {
+  content: "";
+  align-self: stretch;
+  border-radius: 2px;
+}
+
+.bb-command-row[data-status="running"]::before {
+  background: var(--bb-accent);
+}
+
+.bb-command-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bb-command-name {
+  overflow: hidden;
+  font: 700 15px var(--bb-font-mono);
+  text-overflow: ellipsis;
+}
+
+.bb-command-status {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bb-text);
+}
+
+.bb-command-row[data-status="requires"] .bb-command-status,
+.bb-command-row[data-status="blocked"] .bb-command-status {
+  color: var(--bb-muted);
+}
+
+.bb-command-row .bb-button {
+  min-width: 80px;
+  min-height: 36px;
+}
+
+.bb-command-cancel {
+  border-color: var(--bb-crit);
+}
+
+.bb-command-cancel:hover:not(:disabled) {
+  border-color: var(--bb-crit);
+  background: color-mix(in oklch, var(--bb-crit) 15%, var(--bb-tile-2));
+}
+
+.bb-command-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 12px 14px;
+  border-bottom: 1px solid var(--bb-line);
+}
+
+.bb-command-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.bb-command-field-name {
+  font: 700 13px var(--bb-font-mono);
+}
+
+.bb-command-required {
+  color: var(--bb-crit);
+}
+
+.bb-command-field-doc {
+  font-size: 13px;
+  color: var(--bb-muted);
+}
+
+.bb-command-checkbox {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--bb-button);
+}
+
+.bb-command-form-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bb-command-footer {
+  padding: 8px 14px 12px;
+}
+
+.bb-command-last {
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+  border: 1.5px solid var(--bb-line-strong);
+  border-radius: var(--bb-radius-sm);
+  background: var(--bb-tile-2);
+  color: var(--bb-text);
+  font: 600 13px var(--bb-font-mono);
+}
+
+.bb-command-last[data-outcome="ok"] {
+  border-color: var(--bb-ok);
+}

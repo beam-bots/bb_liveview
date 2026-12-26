@@ -9,11 +9,10 @@ defmodule BB.LiveView.Components.CamerasTest do
     only: [
       assert_push_event: 3,
       element: 2,
-      form: 3,
       has_element?: 2,
       live: 2,
+      live_isolated: 3,
       render: 1,
-      render_change: 1,
       render_click: 1,
       render_hook: 3
     ]
@@ -23,13 +22,38 @@ defmodule BB.LiveView.Components.CamerasTest do
 
   alias BB.LiveView.Components.Cameras
 
+  defmodule OnlyHost do
+    @moduledoc false
+    use Phoenix.LiveView
+
+    @impl Phoenix.LiveView
+    def mount(_params, %{"only" => only}, socket), do: {:ok, assign(socket, :only, only)}
+
+    @impl Phoenix.LiveView
+    def handle_info({BB.LiveView.Panel, :watch, _id, _target, _watch}, socket),
+      do: {:noreply, socket}
+
+    @impl Phoenix.LiveView
+    def render(assigns) do
+      ~H"""
+      <.live_component
+        module={Cameras}
+        id="camera"
+        title="Camera"
+        robot_module={BB.LiveView.CameraRobot}
+        only={@only}
+      />
+      """
+    end
+  end
+
   describe "discovery" do
     test "lists the robot's cameras without being told about them", %{conn: conn} do
       conn
       |> open_cameras("/camera_robot")
       |> assert_has("[data-role=camera][data-camera=eye]")
       |> assert_has(".bb-camera-label", text: "Eye (link Head)")
-      |> assert_has(".bb-camera-stream", text: "{:raw, :I420} 160×120 @ 10.0 fps")
+      |> assert_has(".bb-camera-stream", text: "160 × 120 · 10.0 fps")
     end
 
     @tag cameras: [
@@ -72,8 +96,9 @@ defmodule BB.LiveView.Components.CamerasTest do
     test "a dashboard with no cameras is otherwise unchanged", %{conn: conn} do
       conn
       |> visit("/robot")
-      |> assert_has(".bb-widget", count: 6)
-      |> assert_has(".bb-widget-title", text: "Safety")
+      |> refute_has("[data-role=panel][data-panel=operate-camera]")
+      |> assert_has("[data-role=panel][data-panel=operate-commands]")
+      |> assert_has("[data-role=panel][data-panel=operate-joints]")
     end
   end
 
@@ -82,7 +107,7 @@ defmodule BB.LiveView.Components.CamerasTest do
       conn
       |> visit("/camera_robot")
       |> assert_has("[role=tab][aria-selected=true]", text: "3D view")
-      |> assert_has("#bb-view-panel-visualisation .bb-visualisation")
+      |> assert_has("#bb-view-panel-operate-visualisation .bb-visualisation")
       |> refute_has("[data-role=camera]")
       |> refute_has("[data-role=camera-preview]")
 
@@ -92,31 +117,32 @@ defmodule BB.LiveView.Components.CamerasTest do
     test "swap which one is on screen", %{conn: conn} do
       conn
       |> open_cameras("/camera_robot")
-      |> assert_has("[role=tab][aria-selected=true]", text: "Cameras")
+      |> assert_has("[role=tab][aria-selected=true]", text: "Camera")
       |> assert_has("[data-role=camera]")
-      |> refute_has("#bb-view-panel-visualisation .bb-visualisation")
-      |> click_button("[data-role=view-tab][data-tab=visualisation]", "3D view")
-      |> assert_has("#bb-view-panel-visualisation .bb-visualisation")
+      |> refute_has("#bb-view-panel-operate-visualisation .bb-visualisation")
+      |> click_button("[data-role=view-tab][data-panel=operate-visualisation]", "3D view")
+      |> assert_has("#bb-view-panel-operate-visualisation .bb-visualisation")
       |> refute_has("[data-role=camera]")
     end
 
-    test "leave the always-on widgets alone", %{conn: conn} do
+    test "leave the side panels alone", %{conn: conn} do
       session = open_cameras(conn, "/camera_robot")
 
-      Enum.each(
-        ["Safety", "Commands", "Joint Control", "Event Stream", "Parameters"],
-        fn widget ->
-          assert_has(session, ".bb-widget-title", text: widget)
-        end
-      )
+      Enum.each(["operate-commands", "operate-joints"], fn panel ->
+        assert_has(session, "[data-role=panel][data-panel=#{panel}]")
+      end)
     end
 
     test "are described for a screen reader", %{conn: conn} do
       conn
       |> visit("/camera_robot")
       |> assert_has("[role=tablist]")
-      |> assert_has("#bb-view-tab-cameras[role=tab][aria-controls=bb-view-panel-cameras]")
-      |> assert_has("#bb-view-panel-cameras[role=tabpanel][aria-labelledby=bb-view-tab-cameras]")
+      |> assert_has(
+        "#bb-view-tab-operate-camera[role=tab][aria-controls=bb-view-panel-operate-camera]"
+      )
+      |> assert_has(
+        "#bb-view-panel-operate-camera[role=tabpanel][aria-labelledby=bb-view-tab-operate-camera]"
+      )
     end
 
     test "are all reachable from the keyboard", %{conn: conn} do
@@ -135,8 +161,8 @@ defmodule BB.LiveView.Components.CamerasTest do
         |> open_cameras("/camera_robot")
         |> click_button("[data-role=camera-toggle]", "Start capturing")
         |> assert_has("[data-role=camera-preview]")
-        |> click_button("[data-role=view-tab][data-tab=visualisation]", "3D view")
-        |> click_button("[data-role=view-tab][data-tab=cameras]", "Cameras")
+        |> click_button("[data-role=view-tab][data-panel=operate-visualisation]", "3D view")
+        |> click_button("[data-role=view-tab][data-panel=operate-camera]", "Camera")
 
       # Coming back to the tab must not reopen the connection: that would
       # restart a capture the viewer only asked for once, and left.
@@ -150,8 +176,8 @@ defmodule BB.LiveView.Components.CamerasTest do
       |> open_cameras("/camera_robot")
       |> click_button("[data-role=camera-toggle]", "Start capturing")
       |> click_button("[data-role=camera-toggle]", "Pause")
-      |> click_button("[data-role=view-tab][data-tab=visualisation]", "3D view")
-      |> click_button("[data-role=view-tab][data-tab=cameras]", "Cameras")
+      |> click_button("[data-role=view-tab][data-panel=operate-visualisation]", "3D view")
+      |> click_button("[data-role=view-tab][data-panel=operate-camera]", "Camera")
       |> assert_has("[data-role=camera-placeholder]", text: "Paused")
       |> assert_has("[data-role=camera-toggle]", text: "Resume")
     end
@@ -161,9 +187,73 @@ defmodule BB.LiveView.Components.CamerasTest do
       conn
       |> open_cameras("/camera_robot")
       |> assert_has("[data-role=camera-preview]")
-      |> click_button("[data-role=view-tab][data-tab=visualisation]", "3D view")
-      |> click_button("[data-role=view-tab][data-tab=cameras]", "Cameras")
+      |> click_button("[data-role=view-tab][data-panel=operate-visualisation]", "3D view")
+      |> click_button("[data-role=view-tab][data-panel=operate-camera]", "Camera")
       |> assert_has("[data-role=camera-preview]")
+    end
+  end
+
+  describe "the camera picker" do
+    @tag cameras: [
+           %{robot: BB.LiveView.CameraRobot, name: :eye},
+           %{robot: BB.LiveView.CameraRobot, name: :gripper_cam}
+         ]
+    test "names every camera, and marks the one on screen", %{conn: conn} do
+      conn
+      |> open_cameras("/camera_robot")
+      |> assert_has("[data-role=camera-choice]", count: 2)
+      |> assert_has("[data-role=camera-choice][aria-pressed=true]", text: "eye")
+      |> click_button("[data-role=camera-choice][data-camera=gripper_cam]", "gripper_cam")
+      |> assert_has("[data-role=camera-choice][aria-pressed=true]", text: "gripper_cam")
+    end
+
+    @tag cameras: [
+           %{robot: BB.LiveView.CameraRobot, name: :eye},
+           %{robot: BB.LiveView.CameraRobot, name: :gripper_cam}
+         ]
+    test "is put away while comparing them all", %{conn: conn} do
+      conn
+      |> open_cameras("/camera_robot")
+      |> click_button("[data-role=camera-view-toggle]", "Compare all")
+      |> refute_has("[data-role=camera-picker]")
+      |> assert_has(".bb-panel-subtitle", text: "All 2 cameras")
+    end
+
+    test "offers nothing to compare a single camera with", %{conn: conn} do
+      conn
+      |> open_cameras("/camera_robot")
+      |> refute_has("[data-role=camera-view-toggle]")
+    end
+  end
+
+  describe "a panel showing only one camera" do
+    @describetag cameras: [
+                   %{robot: BB.LiveView.CameraRobot, name: :eye},
+                   %{robot: BB.LiveView.CameraRobot, name: :gripper_cam, status: :capturing}
+                 ]
+
+    test "shows that camera alone, with no picker and no grid", %{conn: conn} do
+      view = live_only(conn, :gripper_cam)
+
+      assert has_element?(view, "[data-role=camera][data-camera=gripper_cam]")
+      refute has_element?(view, "[data-role=camera][data-camera=eye]")
+      refute has_element?(view, "[data-role=camera-picker]")
+      refute has_element?(view, "[data-role=camera-view-toggle]")
+    end
+
+    test "watches only that camera", %{conn: conn} do
+      _view = live_only(conn, :gripper_cam)
+
+      assert_received {:synthetic_camera, {:watching, :gripper_cam, _stream, _opts}}
+      refute_received {:synthetic_camera, {:watching, :eye, _stream, _opts}}
+    end
+
+    test "says so when the robot has no such camera", %{conn: conn} do
+      view = live_only(conn, :tail)
+
+      assert view
+             |> element("[data-role=cameras-empty]")
+             |> render() =~ "no camera called :tail"
     end
   end
 
@@ -176,8 +266,8 @@ defmodule BB.LiveView.Components.CamerasTest do
       conn
       |> open_cameras("/camera_robot")
       |> assert_has("[data-role=camera]", count: 1)
-      |> assert_has("[data-camera=eye]")
-      |> refute_has("[data-camera=gripper_cam]")
+      |> assert_has("[data-role=camera][data-camera=eye]")
+      |> refute_has("[data-role=camera][data-camera=gripper_cam]")
     end
 
     @tag cameras: [
@@ -190,15 +280,15 @@ defmodule BB.LiveView.Components.CamerasTest do
         |> open_cameras("/camera_robot")
         |> click_button("[data-role=camera-toggle]", "Start capturing")
         |> assert_has("[data-camera=eye] [data-role=camera-preview]")
-        |> select("Camera", option: "Gripper cam")
+        |> click_button("[data-role=camera-choice][data-camera=gripper_cam]", "gripper_cam")
 
       session
-      |> refute_has("[data-camera=eye]")
-      |> assert_has("[data-camera=gripper_cam] [data-role=camera-toggle]",
+      |> refute_has("[data-role=camera][data-camera=eye]")
+      |> assert_has("[data-role=camera-toggle][data-camera=gripper_cam]",
         text: "Start capturing"
       )
-      |> select("Camera", option: "Eye")
-      |> assert_has("[data-camera=eye] [data-role=camera-toggle]", text: "Start capturing")
+      |> click_button("[data-role=camera-choice][data-camera=eye]", "eye")
+      |> assert_has("[data-role=camera-toggle][data-camera=eye]", text: "Start capturing")
       |> refute_has("[data-role=camera-preview]")
     end
 
@@ -315,10 +405,10 @@ defmodule BB.LiveView.Components.CamerasTest do
       conn
       |> open_cameras("/camera_robot")
       |> click_button("[data-role=camera-view-toggle]", "Compare all")
-      |> click_button("[data-camera=eye] [data-role=camera-toggle]", "Start capturing")
+      |> click_button("[data-role=camera-toggle][data-camera=eye]", "Start capturing")
       |> assert_has("[data-camera=eye] [data-role=camera-preview]")
       |> refute_has("[data-camera=gripper_cam] [data-role=camera-preview]")
-      |> assert_has("[data-camera=gripper_cam] [data-role=camera-toggle]",
+      |> assert_has("[data-role=camera-toggle][data-camera=gripper_cam]",
         text: "Start capturing"
       )
     end
@@ -392,8 +482,8 @@ defmodule BB.LiveView.Components.CamerasTest do
       |> open_cameras("/camera_robot")
       |> click_button("[data-role=camera-view-toggle]", "Compare all")
       |> assert_has("#bb-camera-video-gripper_cam-1")
-      |> click_button("[data-camera=eye] [data-role=camera-toggle]", "Pause")
-      |> click_button("[data-camera=eye] [data-role=camera-toggle]", "Resume")
+      |> click_button("[data-role=camera-toggle][data-camera=eye]", "Pause")
+      |> click_button("[data-role=camera-toggle][data-camera=eye]", "Resume")
       |> assert_has("#bb-camera-video-gripper_cam-1")
       |> assert_has("#bb-camera-video-eye-2")
     end
@@ -519,7 +609,7 @@ defmodule BB.LiveView.Components.CamerasTest do
       refute has_element?(view, "[data-role=camera-preview]")
       refute_received {:synthetic_camera, {:watching, _camera, _stream, _opts}}
 
-      send_update(view.pid, Cameras, id: "cameras", event: {:retry, "eye", 1})
+      send_update(view.pid, Cameras, id: "operate-camera", event: {:retry, "eye", 1})
 
       assert_receive {:synthetic_camera, {:watching, :eye, _again, _opts}}
       assert has_element?(view, "#bb-camera-video-eye-2")
@@ -531,7 +621,7 @@ defmodule BB.LiveView.Components.CamerasTest do
       SyntheticCamera.end_stream(stream)
 
       view |> element("[data-role=camera-toggle]") |> render_click()
-      send_update(view.pid, Cameras, id: "cameras", event: {:retry, "eye", 1})
+      send_update(view.pid, Cameras, id: "operate-camera", event: {:retry, "eye", 1})
 
       assert render(view) =~ "Paused"
       refute_received {:synthetic_camera, {:watching, _camera, _stream, _opts}}
@@ -541,7 +631,7 @@ defmodule BB.LiveView.Components.CamerasTest do
       view = live_cameras(conn)
       assert_received {:synthetic_camera, {:watching, :eye, stream, _opts}}
 
-      view |> element("[data-role=view-tab][data-tab=visualisation]") |> render_click()
+      view |> element("[data-role=view-tab][data-panel=operate-visualisation]") |> render_click()
 
       assert_received {:synthetic_camera, {:unwatched, :eye, ^stream}}
     end
@@ -554,7 +644,7 @@ defmodule BB.LiveView.Components.CamerasTest do
       view = live_cameras(conn)
       assert_received {:synthetic_camera, {:watching, :eye, stream, _opts}}
 
-      view |> form("form[phx-change=select_camera]", camera: "gripper_cam") |> render_change()
+      view |> element("[data-role=camera-choice][data-camera=gripper_cam]") |> render_click()
 
       assert_received {:synthetic_camera, {:unwatched, :eye, ^stream}}
       assert_received {:synthetic_camera, {:watching, :gripper_cam, _stream, _opts}}
@@ -567,14 +657,21 @@ defmodule BB.LiveView.Components.CamerasTest do
   defp open_cameras(conn, path) do
     conn
     |> visit(path)
-    |> click_button("[data-role=view-tab][data-tab=cameras]", "Cameras")
+    |> click_button("[data-role=view-tab][data-panel=operate-camera]", "Camera")
   end
 
   # The same, driven through `Phoenix.LiveViewTest` for the tests that need
   # the view itself: its pushed events and its hook events.
   defp live_cameras(conn) do
     {:ok, view, _html} = live(conn, "/camera_robot")
-    view |> element("[data-role=view-tab][data-tab=cameras]") |> render_click()
+    view |> element("[data-role=view-tab][data-panel=operate-camera]") |> render_click()
+    view
+  end
+
+  # The dashboard has no route for a robot whose screens name a camera, so a
+  # panel limited to one is hosted on its own.
+  defp live_only(conn, camera) do
+    {:ok, view, _html} = live_isolated(conn, OnlyHost, session: %{"only" => camera})
     view
   end
 

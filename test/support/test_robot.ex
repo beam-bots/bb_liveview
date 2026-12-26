@@ -3,9 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.TestRobot do
-  @moduledoc """
-  A mock robot module for testing the BB Dashboard.
-  """
+  @moduledoc false
 
   def robot do
     %{

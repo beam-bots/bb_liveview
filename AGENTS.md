@@ -29,26 +29,104 @@ do. `BB.LiveView.Plugs.Static` reads the file from a route parameter, so it
 can't be plugged into an endpoint. `documentation/topics/` explains this
 for users.
 
+### Screens DSL (`lib/bb/live_view/dashboard.ex`)
+
+`BB.LiveView.Dashboard` is a Spark extension (`use BB, extensions:
+[BB.LiveView.Dashboard]`) with one `dashboard` section of `screen`s. A
+screen is `:split` (`main` and `side` regions) or `:grid` (bare panels with
+`span: {columns, rows}`). Every panel entity targets
+`BB.LiveView.Dashboard.Panel`, told apart by `type` (set with
+`auto_set_fields`); `panel Module` or `panel {Module, opts}` is a panel
+module (see Panels below), split into `component` and `options` by the
+entity's `transform`. The section imports `BB.Unit`, for `refresh_rate:
+~u(2 hertz)`.
+
+`Transformers.ValidateDashboard` checks layouts and that panels name real
+movable joints, commands, sensors and parameter groups/bridges. A panel
+module's options mustn't use a name the dashboard assigns, and an option
+called `sensor` must name a sensor. They are checked against its
+`options_schema/0` only if `Code.ensure_compiled/1` can load the module,
+which within one app waits for it to compile; the alias in the robot's body
+then makes the panel a compile-time dependency of the robot, so changing
+the panel recompiles the robot. One from an app compiled after the robot,
+or defined later in the robot's file, isn't checked against its schema
+until it renders, so `DashboardLive` checks options again when it builds
+the panels and shows a panel whose options don't suit (or whose module
+isn't loaded) as an error rather than crashing. It is a transformer, not a
+verifier, because Spark verifiers only warn.
+
+`Dashboard.screens/2` is what the LiveView renders: the declared screens, or
+`default_screens/1` (Operate, plus Tune when the robot has parameters),
+followed by the fixed Alarms screen (when `alarms?: true`) and Events
+screen. `:alarms` and `:events` are reserved.
+
 ### Dashboard (`lib/bb/live_view/dashboard_live.ex`)
 
 Main LiveView that:
-- Subscribes to robot PubSub channels (`:state_machine`, `:sensor`, `:param`)
-- Routes messages to appropriate components via `send_update/3`
-- Renders the dashboard layout with all widget components
+- Subscribes to robot PubSub channels (`:state_machine`, `:sensor`, `:param`, `:command`)
+- Renders the status strip (connection, screen tabs, the alarm count while
+  Alarmist is running, `RunningCommands`, `Safety`, theme toggle) and the
+  screen named by `?screen=`
+- Renders only the active screen, and on a split screen only the selected
+  `main` panel (plus every `Cameras` panel, hidden, so it can stop its
+  watches). Panel ids are `"<screen>-<type>"`, with `-2`, `-3`… for repeats.
+- Routes messages to the rendered panels of each type via `send_update/3`
+  (`send_panels/4`). `send_update` to a component that has gone only logs
+  at debug level, so nothing would say an update was lost
+- Hands panels that watch topics the newest message on each (see Panels)
+- Changes screen in two steps when the current screen has cameras: it tells
+  them `visible: false` first, because a LiveComponent has no terminate
+  callback to stop its watches
 
 ### Components (`lib/bb/live_view/components/`)
 
-Seven LiveComponents, each handling a specific concern:
-
 | Component | File | Purpose |
 |-----------|------|---------|
-| Safety | `safety.ex` | Arm/disarm controls, safety state display |
+| Safety | `safety.ex` | The status strip's safety pill; re-reads `BB.Safety.state/1` on every transition and arms/disarms with `start_async` |
+| RunningCommands | `running_commands.ex` | The status strip's running commands, from `BB.Command.list/1` |
 | JointControl | `joint_control.ex` | Joint sliders with position feedback |
 | Visualisation | `visualisation.ex` | 3D robot view (Three.js) |
 | EventStream | `event_stream.ex` | PubSub message monitor |
 | Command | `command.ex` | Command execution forms |
 | Parameters | `parameters.ex` | Runtime parameter editor |
 | Cameras | `cameras.ex` | Camera discovery and WebRTC previews |
+| Drive | `drive.ex` | Hold-to-drive, from a `drive` panel's `publish` and `stop` functions |
+| Alarms | `alarms.ex` | The Alarms screen's list, and `status/1`, the status strip's alarm count |
+
+Panels take their DSL selection as `only` (joints, commands, parameter
+groups, camera) or `filter` (event stream).
+
+### Panels (`lib/bb/live_view/panel.ex`, `lib/bb/live_view/panel/`)
+
+`BB.LiveView.Panel` is the public way to write a panel, and the
+message-type panels (`Panel.PowerState`, `Panel.BatteryState`, `Panel.Imu`,
+`Panel.Range`) are written with it. The components above predate it and
+are to move onto it one at a time. A panel is a LiveComponent that does
+`use BB.LiveView.Panel`, draws itself in `<.panel>` (a function component in
+`components.ex`, with `action` and `cell` slots; given `message` it shows a
+waiting state until the first, and hands cells the payload), and is built
+from `<.value>` (a `Localize.Unit` split into number and unit with
+`to_parts`, falling back to splitting `to_string` for compound units) and
+`<.sparkline>` (history kept by the `Sparkline` hook in the browser).
+
+Watching: on every update, a panel sends its own process
+`{BB.LiveView.Panel, :watch, id, cid, {topics, interval_ms}}` —
+`watch/3` — and `DashboardLive` keeps a watch per panel id in the socket's
+private state (`put_private`, so a message no panel shows causes no render).
+Each `{:bb, path, message}` clause calls `deliver/3`: a watch matches when
+the path starts with one of its topics. With no interval (Cameras) the
+message is handed over at once; otherwise the newest message per path waits
+until a `{BB.LiveView.Panel, :flush, id, ref}` the first one scheduled, and
+goes over as `send_update(cid, event: {:messages, [{path, message}]})`. The
+ref means a flush left from a replaced watch does nothing. Watches are
+forgotten in `show_screen/2` and pruned to the panels on screen in
+`assign_panels/1`. A panel re-announces on every update rather than only
+when its topics change, because LiveView can revive a removed component with
+its old assigns before the client confirms it destroyed it, and the
+dashboard ignores a watch it already has. Only the four subscribed roots can
+be watched. `sensor_topic/2` turns a sensor name into `[:sensor | path]` from
+`BB.Robot`'s topology; sensors in the robot's `sensors` section aren't in
+`robot.sensors` and publish on `[:sensor, name]`.
 
 ### JavaScript (`assets/js/`)
 
@@ -60,6 +138,11 @@ Seven LiveComponents, each handling a specific concern:
   layer state, the expiry timer, primitives to SVG shapes, and the layer
   toggles
 - `visualisation/` - Three.js scene builder and robot model
+- `hooks/sparkline.js` - a sparkline's history, added to when the server renders a new `data-sample`
+- `sparkline/history.js` - the sparkline's browser-free helpers: trimming the window, and points to draw
+- `hooks/event_histogram.js` - dragging across the event stream's chart, pushed to the server as a window of bars
+- `event_stream/histogram.js` - the chart's browser-free helpers: the bar under the pointer, and the window a drag covers
+- `pixels/device_pixel.js` - publishes one screen pixel as `--bb-device-px`, for CSS that rounds sizes to whole screen pixels on scaled screens
 
 ### Cameras (`lib/bb/live_view/camera.ex`)
 
@@ -75,11 +158,12 @@ which is what keeps both packages optional. `bb_camera` is required at
 `available?/0` is the only check annotations need.
 
 Previews play over WebRTC. Frames never touch PubSub or the LiveView socket;
-the socket carries only signalling. The dashboard's LiveView process calls
-`BB.Camera.WebRTC.watch/4` and `unwatch/3` itself, and is the browser's peer
-on each stream's signalling channel (started with `Signaling.start/0`,
-unlinked, never `new/0`). The stream's messages — Membrane's signalling, its
-`:ended`, its `:DOWN` — arrive at the LiveView, which never matches on them:
+the socket carries signalling and annotation layers. The dashboard's
+LiveView process calls `BB.Camera.WebRTC.watch/4` and `unwatch/3` itself,
+and is the browser's peer on each stream's signalling channel (started with
+`Signaling.start/0`, unlinked, never `new/0`). The stream's messages —
+Membrane's signalling, its `:ended`, its `:DOWN` — arrive at the LiveView,
+which never matches on them:
 `Camera.stream_message?/1` says whether to forward one to the Cameras
 component, and `Camera.stream_event/2` tells the component what it means for
 a watch (`{:signal, map}`, `:ended` or `nil`).
@@ -93,11 +177,11 @@ See `documentation/how-to/preview-cameras.md`.
 
 Annotations ride on the `[:sensor]` subscription the dashboard already has —
 a second subscription per camera topic would deliver every message twice.
-Every sensor message passes through `DashboardLive`, so the filter there is
-kept cheap: the Cameras component sends the dashboard
-`{:watched_camera_topics, topics}` whenever the set of watched cameras
-changes, and only messages published strictly beneath one of those topics
-are forwarded. The component drops a message whose envelope `node` isn't
+Each Cameras panel watches its watched cameras' topics with
+`BB.LiveView.Panel.watch/3` and no refresh rate, so the dashboard hands it
+every message published on or beneath one of them; `watched_camera_above/2`
+keeps those strictly beneath, since a camera's own topic carries its
+lifecycle. The component drops a message whose envelope `node` isn't
 this node — its `monotonic_time` is from another clock, as `bb`'s estimator
 server also refuses — and takes those whose payload `Camera.annotation/1`
 describes (via `BB.Camera.Annotation.impl_for/1`). It pushes each as
@@ -119,9 +203,36 @@ plays the camera's half of the signalling (`to_browser/2`, `end_stream/1`).
 `BB.LiveView.WebRTCRobot` is a real robot with `BB.Camera.Synthetic`, for
 testing `BBCamera` against the real packages.
 
+### Alarms (`lib/bb/live_view/alarms.ex`)
+
+`BB.LiveView.Alarms` reads the node's OTP alarms from Alarmist, an optional
+dependency reached through `Module.concat/1`, so the package compiles
+without it. There is no fallback to SASL's `:alarm_handler`: without
+Alarmist's application running, `available?/0` is false, `subscribe/0`
+answers `:unavailable`, `DashboardLive` keeps `@alarms` at `nil`, and
+neither the Alarms screen nor the status strip's count appears. Alarmist's
+snapshot has no levels or set times, so levels come from asking
+`get_alarm_ids/1` level by level, and an alarm set before the page opened
+has `set_at: nil`.
+
+`DashboardLive` subscribes in `mount` and recognises changes in its
+catch-all `handle_info` by asking `Alarms.event/1`, the way it asks
+`Camera.stream_message?/1`. An alarm is the robot's own
+(`Alarm.belongs_to?/2`) when its type is a module beneath the robot's.
+The dashboard only shows alarms: acknowledging and silencing belong to
+`bb_alarmist`, which doesn't exist as a package yet.
+
+Alarmist can't be stopped cleanly once its handler is installed, so
+`AlarmsUnavailableTest` stands in for a node without it by stubbing
+`Alarms.subscribe/0` with Mimic, globally, and is not async. Alarmist
+reports an alarm it forgets (a removed managed alarm) with state
+`:unknown`, which `event/1` treats as a clear.
+
 ### Static Assets (`priv/static/`)
 
-Pre-built CSS and JS bundles served by `BB.LiveView.Plugs.Static`.
+Pre-built CSS and JS bundles, served by the host endpoint's `Plug.Static`
+at `/__bb_assets__/` (see Router above). `BB.LiveView.Plugs.Static` only
+answers the route `bb_dashboard` generates.
 
 ## Common Commands
 
@@ -280,6 +391,7 @@ Key dependencies:
 - `bb` - Beam Bots core (robot DSL, runtime, PubSub)
 - `jason` - JSON encoding for JS communication
 - `bb_camera`, `bb_camera_webrtc` (optional) - cameras and their WebRTC previews
+- `alarmist` (optional) - the node's OTP alarms, for the Alarms screen and the status strip's count
 - `three` (npm) - 3D visualisation
 
 ## File Locations
@@ -287,11 +399,16 @@ Key dependencies:
 | What | Where |
 |------|-------|
 | Router macro | `lib/bb/live_view/router.ex` |
+| Installer and upgrader | `lib/mix/tasks/bb_liveview.{install,upgrade}.ex`, sharing `lib/bb/live_view/igniter.ex` (the `dashboard` section both write) |
 | Main LiveView | `lib/bb/live_view/dashboard_live.ex` |
+| Screens DSL | `lib/bb/live_view/dashboard.ex`, `lib/bb/live_view/dashboard/` |
 | Components | `lib/bb/live_view/components/*.ex` |
+| Panel toolkit | `lib/bb/live_view/panel.ex` |
+| Message-type panels | `lib/bb/live_view/panel/*.ex` |
 | Shared components | `lib/bb/live_view/components.ex` |
 | Layouts | `lib/bb/live_view/layouts.ex` |
 | Static plug | `lib/bb/live_view/plugs/static.ex` |
+| Alarms | `lib/bb/live_view/alarms.ex`, `lib/bb/live_view/alarms/alarm.ex` |
 | Camera contract | `lib/bb/live_view/camera.ex` |
 | Default camera implementation | `lib/bb/live_view/camera/bb_camera.ex` |
 | Camera player hook | `assets/js/hooks/camera_player.js` |
@@ -299,7 +416,7 @@ Key dependencies:
 | JS hooks | `assets/js/hooks/*.js` |
 | JS tests | `assets/test/**/*.test.js` |
 | Three.js code | `assets/js/visualisation/*.js` |
-| CSS | `assets/css/dashboard.css` |
+| CSS | `assets/css/dashboard.css` (imports `base.css` tokens, `shell.css`, `components/*.css`) |
 | Built assets | `priv/static/` |
 | Dev server | `dev/` |
 

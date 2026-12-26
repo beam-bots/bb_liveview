@@ -1,0 +1,543 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Design tokens. Dark is the default; `data-theme="light"` on the root
+   element switches. Every colour a component uses comes from here. */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bb-bg: #0e0f12;
+  --bb-tile: #1b1d22;
+  --bb-tile-2: #272832;
+  --bb-line: #3c3d47;
+  --bb-line-strong: #8d829f;
+  --bb-text: #f6f4f8;
+  --bb-muted: #cbc8d3;
+  --bb-accent: #c99bff;
+  --bb-button: #7132b5;
+  --bb-button-ink: #ffffff;
+  --bb-teal: #81dbd1;
+  --bb-ok: oklch(0.82 0.18 150);
+  --bb-ok-ink: #000000;
+  --bb-warn: oklch(0.86 0.17 88);
+  --bb-warn-ink: #000000;
+  --bb-crit: oklch(0.64 0.22 25);
+  --bb-crit-ink: #ffffff;
+  --bb-feed: #2a2c34;
+  --bb-feed-2: #32343d;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bb-bg: #e4e1dc;
+  --bb-tile: #ffffff;
+  --bb-tile-2: #f0efeb;
+  --bb-line: #bdb8c4;
+  --bb-line-strong: #5c5768;
+  --bb-text: #121016;
+  --bb-muted: #3e3a46;
+  --bb-accent: #7132b5;
+  --bb-button: #7132b5;
+  --bb-button-ink: #ffffff;
+  --bb-teal: #076b70;
+  --bb-ok: oklch(0.76 0.19 150);
+  --bb-warn: oklch(0.84 0.17 88);
+  --bb-crit: oklch(0.53 0.22 27);
+  --bb-feed: #cfcbd4;
+  --bb-feed-2: #c4c0ca;
+}
+
+:root {
+  /* Named, not bundled: robots are often offline, so these are used when
+     installed and fall back to the system faces otherwise. */
+  --bb-font: "Atkinson Hyperlegible Next", system-ui, -apple-system, sans-serif;
+  --bb-font-mono: "Atkinson Hyperlegible Mono", ui-monospace, Menlo, monospace;
+
+  --bb-radius-sm: 5px;
+  --bb-radius: 8px;
+  --bb-radius-lg: 10px;
+  --bb-gap: 10px;
+  --bb-control-height: 38px;
+
+  /* One screen pixel, set by `trackDevicePixel` in the browser. */
+  --bb-device-px: 1px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.bb-dashboard {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bb-bg);
+  color: var(--bb-text);
+  font-family: var(--bb-font);
+  font-size: 15px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+}
+
+.bb-dashboard a:not(.bb-segment, .bb-button, .bb-alarm-status) {
+  color: var(--bb-accent);
+}
+
+.bb-dashboard a:not(.bb-segment, .bb-button, .bb-alarm-status):hover {
+  color: var(--bb-teal);
+}
+
+.bb-mono {
+  font-family: var(--bb-font-mono);
+}
+
+.bb-muted {
+  color: var(--bb-muted);
+}
+
+/* Panels: every piece of a screen sits in one. */
+
+.bb-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bb-tile);
+  border: 1.5px solid var(--bb-line);
+  border-radius: var(--bb-radius-lg);
+  overflow: hidden;
+}
+
+.bb-panel-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--bb-gap);
+  min-height: 56px;
+  padding: 10px 14px;
+}
+
+.bb-panel-title {
+  margin: 0;
+  font: 700 13px var(--bb-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bb-accent);
+}
+
+.bb-panel-subtitle {
+  font: 600 13px var(--bb-font-mono);
+  color: var(--bb-text);
+}
+
+.bb-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.bb-panel-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 14px 14px;
+  overflow: auto;
+}
+
+/* The frame a panel component draws inside the dashboard's `.bb-panel`.
+   The component's own root element, which LiveView requires, sits between
+   them, so it is taken out of the layout. */
+.bb-panel > :has(> .bb-panel-frame) {
+  display: contents;
+}
+
+.bb-panel-frame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Cells sit side by side, divided by a rule, and wrap into rows when the
+   panel is too narrow for them. Each cell draws its rule on its left, and
+   the row is pulled left by a cell's padding so that the rule before each
+   row's first cell falls outside, where it is clipped. They fill the body,
+   but grow past it rather than being clipped too, so that the body scrolls
+   when a panel is shorter than its cells. */
+.bb-panel-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  row-gap: 14px;
+  min-height: 100%;
+  margin-left: -14px;
+  overflow: hidden;
+}
+
+.bb-panel-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding-left: 14px;
+  padding-right: 14px;
+  box-shadow: -1.5px 0 0 var(--bb-line);
+}
+
+.bb-panel-cell > .bb-badge {
+  align-self: flex-start;
+}
+
+.bb-panel-cell-label {
+  margin: 0;
+  font: 700 12px var(--bb-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bb-muted);
+}
+
+/* Buttons */
+
+.bb-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--bb-control-height);
+  padding: 0 14px;
+  border: 2px solid var(--bb-line);
+  border-radius: var(--bb-radius-sm);
+  background: var(--bb-tile-2);
+  color: var(--bb-text);
+  font: 800 14px var(--bb-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.bb-button:hover:not(:disabled) {
+  border-color: var(--bb-line-strong);
+}
+
+.bb-button:focus-visible,
+.bb-segment:focus-visible,
+.bb-input:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+}
+
+.bb-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bb-button-primary {
+  border-color: var(--bb-button);
+  background: var(--bb-button);
+  color: var(--bb-button-ink);
+}
+
+.bb-button-primary:hover:not(:disabled) {
+  border-color: var(--bb-accent);
+}
+
+.bb-button-danger {
+  border-color: var(--bb-crit);
+  background: var(--bb-crit);
+  color: var(--bb-crit-ink);
+}
+
+.bb-button-warning {
+  border-color: var(--bb-warn);
+  background: var(--bb-warn);
+  color: var(--bb-warn-ink);
+}
+
+.bb-button-outline {
+  border-color: var(--bb-line-strong);
+  background: transparent;
+}
+
+.bb-button-small {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.bb-icon-button {
+  width: var(--bb-control-height);
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+
+/* Segmented control: one choice from a few. The chosen segment carries
+   aria-pressed="true" or aria-selected="true". */
+
+.bb-segmented {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  background: var(--bb-tile-2);
+  border: 1.5px solid var(--bb-line);
+  border-radius: var(--bb-radius);
+}
+
+.bb-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--bb-radius-sm);
+  background: transparent;
+  color: var(--bb-text);
+  font: 600 13px var(--bb-font-mono);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bb-segment:hover {
+  background: var(--bb-tile);
+}
+
+.bb-segment[aria-pressed="true"],
+.bb-segment[aria-selected="true"],
+.bb-segment[aria-current="page"] {
+  background: var(--bb-button);
+  color: var(--bb-button-ink);
+}
+
+/* Forms */
+
+.bb-input,
+.bb-select {
+  min-height: var(--bb-control-height);
+  padding: 0 12px;
+  border: 1.5px solid var(--bb-line-strong);
+  border-radius: var(--bb-radius-sm);
+  background: var(--bb-tile-2);
+  color: var(--bb-text);
+  font: 600 14px var(--bb-font-mono);
+}
+
+.bb-input::placeholder {
+  color: var(--bb-muted);
+  font-family: var(--bb-font);
+}
+
+/* Drawn by hand: a native range takes a light track whatever the theme. */
+.bb-slider {
+  --bb-slider-thumb: var(--bb-button);
+
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+
+.bb-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bb-line);
+}
+
+.bb-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bb-line);
+}
+
+.bb-slider::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 2px solid var(--bb-tile);
+  border-radius: 50%;
+  background: var(--bb-slider-thumb);
+  appearance: none;
+}
+
+.bb-slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bb-tile);
+  border-radius: 50%;
+  background: var(--bb-slider-thumb);
+}
+
+.bb-slider:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+}
+
+.bb-slider:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bb-toggle {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+  flex: none;
+}
+
+.bb-toggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.bb-toggle-slider {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid var(--bb-line-strong);
+  border-radius: 12px;
+  background: var(--bb-tile-2);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.bb-toggle-slider::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--bb-text);
+  transition: transform 0.15s;
+}
+
+.bb-toggle input:checked + .bb-toggle-slider {
+  border-color: var(--bb-button);
+  background: var(--bb-button);
+}
+
+.bb-toggle input:checked + .bb-toggle-slider::before {
+  transform: translateX(20px);
+  background: var(--bb-button-ink);
+}
+
+.bb-toggle input:focus-visible + .bb-toggle-slider {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 2px;
+}
+
+/* Badges */
+
+.bb-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border: 1.5px solid var(--bb-line-strong);
+  border-radius: 4px;
+  font: 700 11px var(--bb-font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bb-badge-success {
+  border-color: var(--bb-ok);
+  background: var(--bb-ok);
+  color: var(--bb-ok-ink);
+}
+
+.bb-badge-warning {
+  border-color: var(--bb-warn);
+  background: var(--bb-warn);
+  color: var(--bb-warn-ink);
+}
+
+.bb-badge-danger {
+  border-color: var(--bb-crit);
+  background: var(--bb-crit);
+  color: var(--bb-crit-ink);
+}
+
+.bb-badge-muted {
+  color: var(--bb-muted);
+}
+
+/* States */
+
+.bb-empty-state {
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.bb-empty-state-message {
+  margin: 0;
+  color: var(--bb-muted);
+}
+
+.bb-error-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1.5px solid var(--bb-crit);
+  border-radius: var(--bb-radius-sm);
+  background: color-mix(in oklch, var(--bb-crit) 15%, var(--bb-tile));
+  color: var(--bb-text);
+}
+
+.bb-error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--bb-crit);
+  color: var(--bb-crit-ink);
+  font-weight: 800;
+}
+
+.bb-spinner {
+  display: inline-flex;
+  color: var(--bb-accent);
+}
+
+.bb-spinner-icon {
+  width: 28px;
+  height: 28px;
+  animation: bb-spin 0.9s linear infinite;
+}
+
+.bb-spinner-track {
+  opacity: 0.25;
+}
+
+@keyframes bb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bb-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bb-spinner-icon {
+    animation-duration: 3s;
+  }
+}

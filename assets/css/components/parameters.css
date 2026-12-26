@@ -1,0 +1,361 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* Parameters: group tree, editor and session changes in columns, folding
+   to fewer as the panel narrows. */
+
+.bb-parameters {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.bb-param-total {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bb-muted);
+}
+
+.bb-param-layout {
+  display: grid;
+  grid-template-columns:
+    minmax(220px, 1fr)
+    minmax(0, 2fr)
+    minmax(260px, 1.4fr);
+  gap: var(--bb-gap);
+  height: 100%;
+  min-height: 0;
+}
+
+.bb-param-section {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1.5px solid var(--bb-line);
+  border-radius: var(--bb-radius);
+  overflow: hidden;
+}
+
+.bb-param-section-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+}
+
+.bb-param-section-title {
+  margin: 0;
+  font: 700 13px var(--bb-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bb-accent);
+}
+
+.bb-param-editor .bb-param-section-title {
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bb-text);
+  overflow-wrap: anywhere;
+}
+
+.bb-param-section > .bb-empty-state-message,
+.bb-param-section > div > .bb-empty-state-message {
+  padding: 4px 12px 12px;
+}
+
+/* Group tree */
+
+.bb-param-search {
+  margin: 0;
+  padding: 0 12px 8px;
+}
+
+.bb-param-search .bb-input {
+  width: 100%;
+  min-height: 44px;
+}
+
+.bb-param-tree {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 10px;
+  overflow: auto;
+  list-style: none;
+}
+
+.bb-param-tree-row {
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--bb-param-depth, 0) * 16px);
+}
+
+.bb-param-caret {
+  flex: none;
+  width: 22px;
+  min-height: var(--bb-control-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--bb-radius-sm);
+  background: transparent;
+  color: var(--bb-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.bb-param-caret:hover {
+  color: var(--bb-text);
+}
+
+.bb-param-group-button {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  min-height: var(--bb-control-height);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--bb-radius-sm);
+  background: transparent;
+  color: var(--bb-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bb-param-group-button:hover {
+  background: var(--bb-tile-2);
+}
+
+.bb-param-group-button[aria-current="true"] {
+  background: var(--bb-button);
+  color: var(--bb-button-ink);
+}
+
+.bb-param-caret:focus-visible,
+.bb-param-group-button:focus-visible {
+  outline: 2px solid var(--bb-accent);
+  outline-offset: 1px;
+}
+
+.bb-param-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 600 14px var(--bb-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bb-param-tree-row:has(> button.bb-param-caret) .bb-param-group-name {
+  font-weight: 800;
+}
+
+.bb-param-group-button .bb-badge {
+  border-color: currentColor;
+}
+
+.bb-param-edited-count {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background: var(--bb-accent);
+  color: var(--bb-tile);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bb-param-group-count {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* Editor */
+
+.bb-param-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 12px 12px;
+  overflow: auto;
+}
+
+.bb-param-error {
+  padding: 0 12px;
+}
+
+.bb-error-text {
+  margin: 0 0 8px;
+  color: var(--bb-text);
+}
+
+.bb-param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--bb-line);
+}
+
+.bb-param-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.bb-param-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font: 700 15px var(--bb-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.bb-param-edited {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--bb-button);
+  color: var(--bb-button-ink);
+  font: 800 11px var(--bb-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.bb-param-hint,
+.bb-param-doc {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bb-muted);
+}
+
+.bb-param-doc {
+  font-weight: 400;
+}
+
+/* A slider's two forms join the row's grid: the number box beside the
+   name, the range across the row beneath it. */
+.bb-slider-input {
+  display: contents;
+}
+
+.bb-param-control {
+  justify-self: end;
+}
+
+.bb-param-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.bb-param-value .bb-input {
+  width: 13em;
+  max-width: 100%;
+}
+
+.bb-param-value input[type="number"] {
+  width: 7.5em;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bb-unit-label {
+  font: 600 13px var(--bb-font-mono);
+  color: var(--bb-muted);
+}
+
+.bb-param-range {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.bb-param-range .bb-slider {
+  display: block;
+  height: 28px;
+  margin: 0;
+}
+
+/* Changes this session */
+
+.bb-param-change-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px 12px;
+  overflow: auto;
+  list-style: none;
+}
+
+.bb-param-change {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--bb-line);
+}
+
+.bb-param-change-name {
+  font: 700 14px var(--bb-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.bb-param-change-values {
+  font: 600 14px var(--bb-font-mono);
+  color: var(--bb-muted);
+  overflow-wrap: anywhere;
+}
+
+.bb-param-change-values strong {
+  color: var(--bb-text);
+}
+
+@container (max-width: 1100px) {
+  .bb-param-layout {
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 2fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .bb-param-changes {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 640px) {
+  .bb-param-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    height: auto;
+  }
+
+  .bb-param-tree {
+    max-height: 40vh;
+  }
+
+  .bb-param-change {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bb-param-change-values {
+    grid-row: 2;
+  }
+}

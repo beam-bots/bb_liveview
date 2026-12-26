@@ -3,11 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Layouts do
-  @moduledoc """
-  Layout components for the BB Dashboard.
-
-  Provides root and app layouts with bundled CSS and JavaScript.
-  """
+  @moduledoc false
 
   use Phoenix.Component
 
@@ -21,12 +17,21 @@ defmodule BB.LiveView.Layouts do
   def root(assigns) do
     ~H"""
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="en" data-theme="dark">
       <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="csrf-token" content={Phoenix.Controller.get_csrf_token()} />
         <title>{assigns[:page_title] || "BB Dashboard"}</title>
+        <%!-- Applies the viewer's saved theme before the stylesheet paints, so a
+        light theme doesn't flash dark on every load. ThemeToggle writes it.
+        HEEx doesn't interpolate inside <script>, so the code is inline. --%>
+        <script>
+          try {
+            var theme = localStorage.getItem("bb-theme");
+            if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+          } catch (_) {}
+        </script>
         <link rel="stylesheet" href={Static.asset_path("dashboard.css")} />
         <script type="module" src={Static.asset_path("dashboard.js")}>
         </script>
@@ -45,10 +50,10 @@ defmodule BB.LiveView.Layouts do
   """
   def app(assigns) do
     ~H"""
-    <main class="bb-dashboard-main">
+    <div class="bb-dashboard-main">
       <.flash_group flash={@flash} />
       {@inner_content}
-    </main>
+    </div>
     """
   end
 

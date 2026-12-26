@@ -3,12 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Plugs.Static do
-  @moduledoc """
-  Serves static assets bundled with the BB LiveView library.
+  @moduledoc false
 
-  Assets are served from the library's `priv/static` directory with appropriate
-  cache headers based on content hashing.
-  """
+  # Serves the asset route `bb_dashboard/2` generates, reading the file name
+  # from its `:file` parameter, so it can't be plugged into an endpoint. That
+  # route only matches a dashboard mounted at `/`, and even then
+  # `protect_from_forgery` blocks the JavaScript, which is why hosts serve the
+  # assets with `Plug.Static` in the endpoint instead.
 
   @behaviour Plug
 
@@ -65,6 +66,7 @@ defmodule BB.LiveView.Plugs.Static do
       ".css" -> "text/css; charset=utf-8"
       ".js" -> "application/javascript; charset=utf-8"
       ".map" -> "application/json"
+      ".svg" -> "image/svg+xml"
       _ -> "application/octet-stream"
     end
   end

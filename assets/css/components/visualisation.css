@@ -1,0 +1,53 @@
+/* SPDX-FileCopyrightText: 2026 James Harton */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* 3D view */
+
+.bb-visualisation-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bb-visualisation-body {
+  display: flex;
+  overflow: hidden;
+}
+
+.bb-visualisation {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 320px;
+  background: var(--bb-feed);
+  border: 1.5px solid var(--bb-line);
+  border-radius: var(--bb-radius);
+  overflow: hidden;
+}
+
+/* Taken out of flow so the canvas never sizes its own container: the
+   renderer follows the container, not the other way round. */
+.bb-visualisation canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.bb-visualisation > .bb-empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bb-visualisation > .bb-error-message {
+  position: absolute;
+  inset: 0;
+  width: fit-content;
+  height: fit-content;
+  margin: auto;
+}

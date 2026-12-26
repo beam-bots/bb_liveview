@@ -3,20 +3,29 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.Components.Safety do
-  @moduledoc """
-  LiveComponent for displaying and controlling robot arming state.
+  @moduledoc false
 
-  Shows the current safety state with colour-coded indicators:
-  - Green: Armed (ready for operation)
-  - Grey: Disarmed (safe state)
-  - Yellow: Disarming (transitioning to safe state)
-  - Red: Error (disarm failed, may not be safe)
+  # The safety pill in the dashboard's status strip: the robot's safety state
+  # and the one action that state allows.
+  #
+  # | State | Shows | Action |
+  # |---|---|---|
+  # | `:disarmed` | Disarmed | Arm |
+  # | `:armed` | Armed | Disarm |
+  # | `:disarming` | Disarming | — |
+  # | `:error` | Error | Force disarm…, then Confirm |
+  #
+  # `:error` is latched by a disarm that failed or by a topology supervisor that
+  # gave up; `BB.Safety` doesn't say which, so neither does the pill.
+  #
+  # The state is always read from `BB.Safety.state/1`. A `[:state_machine]`
+  # transition can name an operational state such as `:idle` or `:executing`,
+  # which says nothing about whether the robot is armed, so send this component
+  # `event: :state_changed` on every transition and it re-reads.
+  #
+  # Arming and disarming can take a while — either may run a command, such as
+  # homing — so both run asynchronously and the pill says so meanwhile.
 
-  Provides:
-  - Arm/Disarm toggle buttons
-  - Force Disarm button (only in error state)
-  - Real-time state updates via PubSub
-  """
   use Phoenix.LiveComponent
 
   @impl Phoenix.LiveComponent
@@ -24,40 +33,20 @@ defmodule BB.LiveView.Components.Safety do
     {:ok,
      assign(socket,
        state: :disarmed,
-       in_error: false,
+       busy: nil,
        error_message: nil,
        show_force_confirm: false
      )}
   end
 
   @impl Phoenix.LiveComponent
-  def update(%{event: {:state_changed, state, in_error}}, socket) do
-    {:ok,
-     socket
-     |> assign(:state, state)
-     |> assign(:in_error, in_error)
-     |> assign(:error_message, nil)
-     |> assign(:show_force_confirm, false)}
-  end
+  def update(%{event: :state_changed}, socket), do: {:ok, refresh(socket)}
 
   def update(%{robot_module: robot_module} = assigns, socket) do
-    socket =
-      if socket.assigns[:robot_module] != robot_module do
-        if valid_robot?(robot_module) do
-          safety_state = fetch_safety_state(robot_module)
+    changed? = socket.assigns[:robot_module] != robot_module
+    socket = assign(socket, assigns)
 
-          socket
-          |> assign(:robot_module, robot_module)
-          |> assign(:state, safety_state.state)
-          |> assign(:in_error, safety_state.in_error)
-        else
-          assign(socket, :robot_module, robot_module)
-        end
-      else
-        socket
-      end
-
-    {:ok, assign(socket, assigns)}
+    {:ok, if(changed?, do: refresh(socket), else: socket)}
   end
 
   def update(assigns, socket) do
@@ -67,102 +56,89 @@ defmodule BB.LiveView.Components.Safety do
   @impl Phoenix.LiveComponent
   def render(assigns) do
     ~H"""
-    <div class="bb-safety">
-      <div class="bb-safety-status">
-        <span class={"bb-safety-indicator bb-safety-#{@state}"}></span>
-        <span class="bb-safety-text">{format_state(@state)}</span>
-      </div>
+    <div
+      class={["bb-safety", "bb-safety-#{@state}"]}
+      data-role="safety"
+      data-state={@state}
+      title={if @state == :error, do: "The robot stopped after a fault and may not be safe. Check the hardware before force disarming."}
+    >
+      <span class="bb-safety-text" data-role="safety-status">{label(@state, @busy, @show_force_confirm)}</span>
 
-      <div class="bb-safety-controls">
+      <button
+        :if={@state == :disarmed}
+        type="button"
+        class="bb-button bb-button-primary"
+        phx-click="arm"
+        phx-target={@myself}
+        disabled={@busy != nil}
+      >
+        Arm
+      </button>
+
+      <button
+        :if={@state == :armed}
+        type="button"
+        class="bb-button bb-safety-disarm"
+        phx-click="disarm"
+        phx-target={@myself}
+        disabled={@busy != nil}
+      >
+        Disarm
+      </button>
+
+      <button
+        :if={@state == :error and not @show_force_confirm}
+        type="button"
+        class="bb-button bb-safety-force"
+        phx-click="show_force_confirm"
+        phx-target={@myself}
+        disabled={@busy != nil}
+      >
+        Force disarm…
+      </button>
+
+      <span :if={@show_force_confirm} class="bb-safety-confirm">
         <button
           type="button"
-          class="bb-button bb-button-success"
-          phx-click="arm"
+          class="bb-button bb-safety-force"
+          title="Force disarm may leave hardware in an unsafe state"
+          phx-click="force_disarm"
           phx-target={@myself}
-          disabled={@state == :armed or @state == :disarming}
         >
-          Arm
+          Confirm
         </button>
-
         <button
           type="button"
-          class="bb-button bb-button-outline"
-          phx-click="disarm"
-          phx-target={@myself}
-          disabled={@state == :disarmed or @state == :disarming}
-        >
-          Disarm
-        </button>
-
-        <button
-          :if={@in_error and not @show_force_confirm}
-          type="button"
-          class="bb-button bb-button-danger"
-          phx-click="show_force_confirm"
+          class="bb-button bb-icon-button bb-safety-cancel"
+          title="Cancel"
+          aria-label="Cancel force disarm"
+          phx-click="cancel_force_confirm"
           phx-target={@myself}
         >
-          Force Disarm
+          ×
         </button>
+      </span>
 
-        <div :if={@show_force_confirm} class="bb-safety-confirm">
-          <span class="bb-safety-confirm-text">
-            Force disarm may leave hardware in an unsafe state. Continue?
-          </span>
-          <button
-            type="button"
-            class="bb-button bb-button-danger"
-            phx-click="force_disarm"
-            phx-target={@myself}
-          >
-            Yes, Force Disarm
-          </button>
-          <button
-            type="button"
-            class="bb-button bb-button-outline"
-            phx-click="cancel_force_confirm"
-            phx-target={@myself}
-          >
-            Cancel
-          </button>
-        </div>
-      </div>
-
-      <div :if={@error_message} class="bb-error-message" role="alert">
+      <div :if={@error_message} class="bb-error-message bb-safety-message" role="alert">
         <span class="bb-error-icon">!</span>
         <span>{@error_message}</span>
+        <button
+          type="button"
+          class="bb-button bb-button-small"
+          phx-click="dismiss_error"
+          phx-target={@myself}
+        >
+          Dismiss
+        </button>
       </div>
     </div>
     """
   end
 
   @impl Phoenix.LiveComponent
-  def handle_event("arm", _params, socket) do
-    if valid_robot?(socket.assigns.robot_module) do
-      case BB.Safety.arm(socket.assigns.robot_module) do
-        :ok ->
-          {:noreply, socket}
-
-        {:error, reason} ->
-          {:noreply, assign(socket, :error_message, "Arm failed: #{inspect(reason)}")}
-      end
-    else
-      {:noreply, assign(socket, :error_message, "No valid robot connected")}
-    end
-  end
-
-  def handle_event("disarm", _params, socket) do
-    if valid_robot?(socket.assigns.robot_module) do
-      case BB.Safety.disarm(socket.assigns.robot_module) do
-        :ok ->
-          {:noreply, socket}
-
-        {:error, reason} ->
-          {:noreply, assign(socket, :error_message, "Disarm failed: #{inspect(reason)}")}
-      end
-    else
-      {:noreply, assign(socket, :error_message, "No valid robot connected")}
-    end
-  end
+  def handle_event("arm", _params, socket), do: {:noreply, act(socket, :arm)}
+  def handle_event("disarm", _params, socket), do: {:noreply, act(socket, :disarm)}
+  def handle_event("force_disarm", _params, socket), do: {:noreply, act(socket, :force_disarm)}
 
   def handle_event("show_force_confirm", _params, socket) do
     {:noreply, assign(socket, :show_force_confirm, true)}
@@ -172,42 +148,81 @@ defmodule BB.LiveView.Components.Safety do
     {:noreply, assign(socket, :show_force_confirm, false)}
   end
 
-  def handle_event("force_disarm", _params, socket) do
-    if valid_robot?(socket.assigns.robot_module) do
-      case BB.Safety.force_disarm(socket.assigns.robot_module) do
-        :ok ->
-          {:noreply, assign(socket, :show_force_confirm, false)}
+  def handle_event("dismiss_error", _params, socket) do
+    {:noreply, assign(socket, :error_message, nil)}
+  end
 
-        {:error, reason} ->
-          {:noreply,
-           socket
-           |> assign(:error_message, "Force disarm failed: #{inspect(reason)}")
-           |> assign(:show_force_confirm, false)}
-      end
+  @impl Phoenix.LiveComponent
+  def handle_async(action, {:ok, :ok}, socket) when action in [:arm, :disarm, :force_disarm] do
+    {:noreply, socket |> assign(busy: nil) |> refresh()}
+  end
+
+  def handle_async(action, {:ok, {:error, reason}}, socket) do
+    {:noreply, failed(socket, action, inspect(reason))}
+  end
+
+  def handle_async(action, {:exit, reason}, socket) do
+    {:noreply, failed(socket, action, Exception.format_exit(reason))}
+  end
+
+  defp act(socket, action) do
+    robot = socket.assigns.robot_module
+
+    if valid_robot?(robot) do
+      socket
+      |> assign(busy: action, error_message: nil, show_force_confirm: false)
+      |> start_async(action, fn -> apply(BB.Safety, action, [robot]) end)
     else
-      {:noreply,
-       socket
-       |> assign(:error_message, "No valid robot connected")
-       |> assign(:show_force_confirm, false)}
+      assign(socket, error_message: "No valid robot connected", show_force_confirm: false)
     end
   end
 
-  defp format_state(state) do
+  defp failed(socket, action, reason) do
+    socket
+    |> assign(busy: nil, error_message: "#{action_name(action)} failed: #{reason}")
+    |> refresh()
+  end
+
+  defp action_name(:arm), do: "Arm"
+  defp action_name(:disarm), do: "Disarm"
+  defp action_name(:force_disarm), do: "Force disarm"
+
+  defp label(_state, :arm, _confirm), do: "Arming…"
+  defp label(_state, :disarm, _confirm), do: "Disarming…"
+  defp label(_state, :force_disarm, _confirm), do: "Force disarming…"
+  defp label(:error, nil, true), do: "Force disarm?"
+  defp label(:error, nil, false), do: "Error"
+  defp label(:disarming, nil, _confirm), do: "Disarming…"
+
+  defp label(state, nil, _confirm) do
     state
     |> Atom.to_string()
     |> String.capitalize()
   end
 
-  defp fetch_safety_state(robot_module) do
-    %{
-      state: BB.Safety.state(robot_module),
-      in_error: BB.Safety.in_error?(robot_module)
-    }
-  rescue
-    ArgumentError -> %{state: :disarmed, in_error: false}
+  defp refresh(socket) do
+    robot = socket.assigns[:robot_module]
+
+    state =
+      if valid_robot?(robot) do
+        safety_state(robot)
+      else
+        :disarmed
+      end
+
+    assign(socket,
+      state: state,
+      show_force_confirm: socket.assigns.show_force_confirm and state == :error
+    )
   end
 
-  defp valid_robot?(robot_module) when is_atom(robot_module) do
+  defp safety_state(robot) do
+    BB.Safety.state(robot)
+  rescue
+    ArgumentError -> :disarmed
+  end
+
+  defp valid_robot?(robot_module) when is_atom(robot_module) and not is_nil(robot_module) do
     function_exported?(robot_module, :robot, 0) and
       function_exported?(robot_module, :spark_dsl_config, 0)
   end

@@ -3,18 +3,18 @@
 # SPDX-License-Identifier: Apache-2.0
 
 defmodule BB.LiveView.CameraCase do
-  @moduledoc """
-  Test case for the camera preview path.
+  @moduledoc false
 
-  Starts `BB.LiveView.SyntheticCamera`, points the `BB.LiveView.Camera` seam at
-  it for the duration of the test, and has it report to the test process — so
-  every test can wait for the thing it cares about (a stream being watched, a
-  signalling message arriving) instead of waiting a length of time.
-
-  Override the cameras for a test with `@tag cameras: [...]`, and stand in for
-  an application without `bb_camera_webrtc` with `@tag webrtc?: false`, or
-  without `bb_camera` at all with `@tag available?: false`.
-  """
+  # Test case for the camera preview path.
+  #
+  # Starts `BB.LiveView.SyntheticCamera`, points the `BB.LiveView.Camera` seam at
+  # it for the duration of the test, and has it report to the test process — so
+  # every test can wait for the thing it cares about (a stream being watched, a
+  # signalling message arriving) instead of waiting a length of time.
+  #
+  # Override the cameras for a test with `@tag cameras: [...]`, and stand in for
+  # an application without `bb_camera_webrtc` with `@tag webrtc?: false`, or
+  # without `bb_camera` at all with `@tag available?: false`.
 
   use ExUnit.CaseTemplate
 

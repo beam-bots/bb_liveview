@@ -21,5 +21,36 @@ defmodule BB.LiveView.RouterTest do
       conn = get(conn, "/robot/__bb_assets__/nonexistent.css")
       assert response(conn, 404)
     end
+
+    test "warns about `:drive`, saying where it went, and still compiles" do
+      warning =
+        ExUnit.CaptureIO.capture_io(:stderr, fn ->
+          compile_router(robot: BB.LiveView.TestRobot, drive: [publish: {M, :f}, stop: {M, :g}])
+        end)
+
+      assert warning =~ "no longer takes `:drive`"
+      assert warning =~ "mix igniter.apply_upgrades bb_liveview:0.6.2:0.7.0"
+    end
+
+    test "refuses an option it doesn't know" do
+      assert_raise ArgumentError, ~r/unknown option `:colour`/, fn ->
+        compile_router(robot: BB.LiveView.TestRobot, colour: :red)
+      end
+    end
+  end
+
+  defp compile_router(opts) do
+    name = Module.concat(__MODULE__, "Router#{System.unique_integer([:positive])}")
+
+    Code.compile_quoted(
+      quote do
+        defmodule unquote(name) do
+          use Phoenix.Router
+          import BB.LiveView.Router
+
+          bb_dashboard("/", unquote(opts))
+        end
+      end
+    )
   end
 end

@@ -8,7 +8,8 @@ SPDX-License-Identifier: Apache-2.0
 
 The dashboard finds a robot's cameras by itself and previews them over
 WebRTC. Mount `bb_dashboard` as usual, install two packages, and any camera
-the robot declares appears in the Cameras tab.
+the robot declares appears in the default Operate screen's Camera tab, or in
+a `camera` panel on a screen you declare.
 
 ## Requirements
 
@@ -24,7 +25,7 @@ the robot declares appears in the Cameras tab.
 ```elixir
 def deps do
   [
-    {:bb_liveview, "~> 0.4"},
+    {:bb_liveview, "~> 0.7"},
     {:bb_camera, "~> 0.3"},
     {:bb_camera_webrtc, "~> 0.1"},
     {:decimal, "~> 3.0", override: true}
@@ -33,13 +34,37 @@ end
 ```
 
 Both camera packages are optional dependencies of `bb_liveview`. Without
-`bb_camera` there are no cameras to find, and the dashboard is exactly as it
-was. With `bb_camera` but not `bb_camera_webrtc`, cameras are listed and each
-tile says what to add to preview it.
+`bb_camera` there are no cameras to find. A robot without a `dashboard`
+section gets no Camera tab at all, and a `camera` panel you or the installer
+declared says which package to add. With `bb_camera` but not
+`bb_camera_webrtc`, cameras are listed and each panel says what to add to
+preview it.
 
 The encoder runs on the CPU. At 640×480 and 30 fps libx264 takes about a fifth
 of a laptop core; on a Raspberry Pi 4 or 5 expect most of one. It runs once per
 camera, however many browsers are watching.
+
+## Put cameras on a screen
+
+Cameras show wherever a screen has a `camera` panel. The installer's
+Operate screen has one, and so does the default Operate screen when the
+robot has cameras. If you wrote your own `dashboard` section, add `camera()`
+to a screen for every camera with a picker, or `camera :head_camera` for one
+camera:
+
+```elixir
+dashboard do
+  screen :operate do
+    main do
+      visualisation()
+      camera()
+    end
+  end
+end
+```
+
+[Customise the Dashboard's Screens](customise-dashboard-layout.md) shows
+where else a panel can go.
 
 ## What a camera is
 
@@ -57,10 +82,11 @@ end
 ## How video reaches the browser
 
 **Not over the LiveView socket.** Video travels from the robot to the browser
-over WebRTC. The socket carries only the signalling that sets each connection
-up — an SDP offer and answer, and ICE candidates — and PubSub carries only
-lifecycle events (capture started, capture ended), which the dashboard uses to
-keep the camera list honest.
+over WebRTC. The socket carries the signalling that sets each connection
+up — an SDP offer and answer, and ICE candidates — and the annotations drawn
+over the video. PubSub carries no video: only lifecycle events (capture
+started, capture ended), which keep the camera list honest, and any
+annotations estimators publish beneath the camera.
 
 The dashboard's LiveView process watches each camera on screen with
 `BB.LiveView.Camera.watch/3`, which calls `BB.Camera.WebRTC.watch/4`, and
@@ -123,14 +149,17 @@ end
 
 ## Where the previews live
 
-The dashboard's visual area is one panel with two tabs — **3D view** and
-**Cameras** — and opens on the 3D view. Safety, commands, joint control, the
-event stream and parameters are always on screen; only the expensive half is
-exclusive, because a WebGL context and a set of live video streams are not
-things to run side by side for no reason.
+On the installer's Operate screen, and the default one when the robot has
+cameras, the main area has two tabs — **3D view** and **Camera** — and opens
+on the 3D view; commands and joint control stay beside it. Only one is shown at a time because a WebGL context and a set of live
+video streams are not things to run side by side for no reason. A screen you
+declare yourself can put cameras wherever you like, and nothing on a screen
+you aren't looking at is rendered at all.
 
-The Cameras tab shows **one camera at a time**, picked from a selector, with a
-**Compare all** button for a grid when you want to see them together. Anything
+The Camera tab shows **one camera at a time**, picked from the camera names in
+the panel's header, with a **Compare all** button for a grid when you want to
+see them together. A dashboard screen that declares `camera :head_camera`
+gets a panel showing that camera alone, with neither. Anything
 taken off screen — by switching tab, by choosing another camera, by leaving
 the grid — stops being watched. That doesn't necessarily stop the camera:
 another browser may be watching it.
@@ -155,7 +184,9 @@ picture appears when the robot says so.
 Your own choice wins over both. A preview you started shows before the camera
 has reported catching up — it has to, since watching is what makes it happen —
 and one you paused stays hidden even while the camera keeps capturing for
-others. Neither is forgotten when the camera list refreshes.
+others. Neither is forgotten when the camera list refreshes. A pause lasts
+while you stay on the screen: leave it for another screen and come back, and
+a camera that is still capturing previews again.
 
 ## Annotations over the video
 
@@ -198,8 +229,8 @@ mix assets.build
 BB_VERSION=local mix phx.server
 ```
 
-Then open <http://localhost:4000>, choose the Cameras tab and press **Start
-capturing** on `head_camera`.
+Then open <http://localhost:4000>, choose the **Head camera** tab on the
+Operate screen and press **Start capturing**.
 
 The synthetic camera belongs in a robot like any other driver:
 
@@ -237,8 +268,8 @@ topology do
 end
 ```
 
-Start the robot and the dashboard, and the camera appears with no further
-configuration.
+Start the robot and the dashboard, and the camera appears on any screen
+with a `camera` panel, or on the default screens.
 
 ## Supplying cameras another way
 
@@ -250,6 +281,6 @@ config :bb_liveview, :camera, MyCameraSource
 ```
 
 Leave it unset and it resolves to `BB.LiveView.Camera.BBCamera`, which uses
-`bb_camera` and `bb_camera_webrtc`. This repository's tests point it at
-`BB.LiveView.SyntheticCamera`, a double that plays the camera's half of the
-signalling under the test's control.
+`bb_camera` and `bb_camera_webrtc`. This repository's own tests point it at
+a double that plays the camera's half of the signalling under the test's
+control.

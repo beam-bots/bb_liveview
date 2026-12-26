@@ -48,7 +48,7 @@ Start:
 ```elixir
 def deps do
   [
-    {:bb_liveview, "~> 0.6.2"}
+    {:bb_liveview, "~> 0.7.0"}
   ]
 end
 ```

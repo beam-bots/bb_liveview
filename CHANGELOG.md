@@ -11,6 +11,13 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v0.7.0](https://github.com/beam-bots/bb_liveview/compare/v0.6.2...v0.7.0) (2026-12-26)
+### Breaking Changes:
+
+* declare the dashboard's screens in the robot, and redesign the dashboard (#226) by James Harton
+
+
+
 ## [v0.6.2](https://github.com/beam-bots/bb_liveview/compare/v0.6.1...v0.6.2) (2026-12-09)
 
 

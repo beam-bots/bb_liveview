@@ -18,15 +18,29 @@ or with the upgrader.
 mix igniter.upgrade bb bb_liveview
 ```
 
-0.7 needs a newer `bb` than 0.6 did, so both are updated. `igniter.upgrade`
-stays within the versions `mix.exs` allows: if yours says `~> 0.6.0` or
-similar, run `mix igniter.upgrade bb bb_liveview@0.7` instead. The project
-needs `igniter` as a dependency, which `mix igniter.install` adds.
+0.7 needs `bb` 0.38 or later. Updating `bb_liveview` updates `bb` with
+it, and naming both makes that explicit. `igniter.upgrade` stays within the
+versions `mix.exs` allows, and says nothing when that keeps `bb_liveview`
+where it is: if yours says `~> 0.6.0`, `== 0.6.2` (which
+`mix igniter.install bb_liveview@0.6.2` writes) or similar, run
+`mix igniter.upgrade bb bb_liveview@0.7` instead. Check afterwards that
+`mix.lock` has `bb_liveview` at 0.7. The project needs `igniter` as a
+dependency, which `mix igniter.install` adds.
 
 This updates the dependencies and, for each `bb_dashboard` with `drive:`,
-gives the robot a `dashboard` section with a `drive` panel and removes
-`drive:` from the router. Where it can't safely do that, it leaves the code
-as it is and prints what to add by hand.
+gives the robot a `dashboard` section with a `drive` panel, removes
+`drive:` from the router and imports `bb_liveview`'s formatter rules.
+Where it can't safely do that, it leaves the code as it is and prints what
+to change by hand. It may write the panel as `drive(publish: ...)`, with
+brackets; `mix format` takes them off.
+
+`igniter.upgrade` only runs the upgrader when it is the one updating
+`bb_liveview`. If 0.7 is already in `mix.lock`, because you updated it
+another way, run the upgrader yourself:
+
+```sh
+mix igniter.apply_upgrades bb_liveview:0.6.2:0.7.0
+```
 
 It changes nothing else, so read [Driving is per robot](#driving-is-per-robot)
 and [What looks different](#what-looks-different) afterwards.
@@ -66,6 +80,9 @@ passes it warns, and the dashboard has no drive panel:
 warning: bb_dashboard no longer takes `:drive`, and ignores it. Add a `drive` panel
 with the same options to the robot's `dashboard` section instead, ...
 ```
+
+A build with `--warnings-as-errors`, as `mix check` and most CI run, fails
+until `drive:` is gone from the router.
 
 Driving is now a `drive` panel, with the same options. Given a router
 like this:
@@ -116,6 +133,9 @@ end
 
 This is the section the installer and the upgrader write. It gives the
 robot the screens it had by default, with the drive panel above commands.
+A robot without `drive:` doesn't need one, but to start from it rather
+than write it out, run `mix bb_liveview.install --robot MyRobot`: with the
+dashboard already mounted, it only adds the section to the robot.
 
 Declaring a `dashboard` section replaces the default screens, rather than
 adding to them, so the robot gets exactly the screens it declares:

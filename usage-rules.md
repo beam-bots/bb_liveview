@@ -96,8 +96,10 @@ mix igniter.install bb_liveview --path /robot --robot MyApp.Robot
   with `parameters()`. Remove them if the robot has no cameras or
   parameters.
 
-Upgrading from 0.6, run `mix igniter.upgrade bb bb_liveview`, because 0.7
-needs `bb` 0.38 (use `bb_liveview@0.7` if `mix.exs` pins `~> 0.6.0`). For
+Upgrading from 0.6, run `mix igniter.upgrade bb bb_liveview` (use
+`bb_liveview@0.7` if `mix.exs` pins `~> 0.6.0` or `== 0.6.2`). If 0.7 is
+already in `mix.lock`, run `mix igniter.apply_upgrades
+bb_liveview:0.6.2:0.7.0` instead. For
 each `bb_dashboard` with `drive:`, it gives the robot the installer's
 `dashboard` section with that `drive` panel and takes `drive:` out of the
 router. Where it can't (the robot already has a `dashboard` section, the

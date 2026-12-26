@@ -302,7 +302,7 @@ end
 
 Ticks stop arriving if the browser goes away, so `publish` should keep the robot moving only briefly after each one. See `BB.LiveView.Drive`.
 
-Before 0.7.0 the drive was the `:drive` option of `bb_dashboard`. `mix igniter.upgrade bb_liveview` moves it into the robot's `dashboard` section for you; see [Upgrade to 0.7](https://hexdocs.pm/bb_liveview/upgrade-to-0-7.html) to do it by hand.
+Before 0.7.0 the drive was the `:drive` option of `bb_dashboard`. `mix igniter.upgrade bb_liveview` moves it into the robot's `dashboard` section for you while it updates the dependency, and `mix igniter.apply_upgrades bb_liveview:0.6.2:0.7.0` does the same once 0.7 is already installed; see [Upgrade to 0.7](https://hexdocs.pm/bb_liveview/upgrade-to-0-7.html) to do it by hand.
 
 ### Cameras
 

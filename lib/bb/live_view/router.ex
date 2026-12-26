@@ -117,7 +117,8 @@ defmodule BB.LiveView.Router do
       """
       bb_dashboard no longer takes `:drive`, and ignores it. Add a `drive` panel
       with the same options to the robot's `dashboard` section instead, or run
-      `mix igniter.upgrade bb_liveview` to move it there; see `BB.LiveView.Drive`.
+      `mix igniter.apply_upgrades bb_liveview:0.6.2:0.7.0` to move it there; see
+      `BB.LiveView.Drive`.
       """,
       env
     )

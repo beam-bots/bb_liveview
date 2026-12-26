@@ -29,7 +29,7 @@ defmodule BB.LiveView.RouterTest do
         end)
 
       assert warning =~ "no longer takes `:drive`"
-      assert warning =~ "mix igniter.upgrade bb_liveview"
+      assert warning =~ "mix igniter.apply_upgrades bb_liveview:0.6.2:0.7.0"
     end
 
     test "refuses an option it doesn't know" do

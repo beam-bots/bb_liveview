@@ -68,6 +68,30 @@ defmodule Mix.Tasks.BbLiveview.UpgradeTest do
       """)
     end
 
+    test "says which robot it moved the drive into" do
+      project(@drive_mount)
+      |> upgrade()
+      |> assert_has_notice(
+        &(&1 =~ "Moved `drive:`" and &1 =~ "Test.Robot's `dashboard` section" and
+            &1 =~ "compiling before the move")
+      )
+    end
+
+    test "imports bb_liveview's formatter rules when it moves a drive" do
+      project(@drive_mount)
+      |> upgrade()
+      |> assert_has_patch(".formatter.exs", """
+      - |  import_deps: [:bb]
+      + |  import_deps: [:bb_liveview, :bb]
+      """)
+    end
+
+    test "leaves the formatter alone when it moves nothing" do
+      project(~s|    bb_dashboard "/", robot: Test.Robot, drive: @drive|)
+      |> upgrade()
+      |> assert_unchanged(".formatter.exs")
+    end
+
     test "changes nothing when run a second time" do
       project(@drive_mount)
       |> upgrade()

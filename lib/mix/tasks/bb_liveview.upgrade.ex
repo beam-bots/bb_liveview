@@ -7,7 +7,8 @@ if Code.ensure_loaded?(Igniter) do
     @moduledoc """
     Upgrades a project's use of `bb_liveview`. Run through
     `mix igniter.upgrade bb_liveview`, which passes the versions upgraded
-    from and to.
+    from and to. Once the new version is already in `mix.lock`, run it
+    through `mix igniter.apply_upgrades bb_liveview:<from>:<to>` instead.
 
     ## 0.7.0
 
@@ -15,10 +16,10 @@ if Code.ensure_loaded?(Igniter) do
     `dashboard` section takes its options instead. For each `bb_dashboard`
     in the project's routers that has `drive:`, the upgrader gives the robot
     the `dashboard` section `bb_liveview.install` writes, with the drive
-    panel at the top of Operate's side region, and removes `drive:` from the
-    router.
+    panel at the top of Operate's side region, removes `drive:` from the
+    router, and imports `bb_liveview`'s formatter rules.
 
-    It leaves the router as it is, and warns with the code to add by hand,
+    It leaves the router as it is, and warns with what to change by hand,
     when it can't do that safely: the robot isn't a module in the project,
     doesn't `use BB` itself, names its extensions some other way than a
     list, or already has a `dashboard` section; `robot:`
@@ -32,6 +33,7 @@ if Code.ensure_loaded?(Igniter) do
     alias Igniter.Code.{Common, Function}
     alias Igniter.Code.Keyword, as: CodeKeyword
     alias Igniter.Libs.Phoenix
+    alias Igniter.Project.Formatter
     alias Igniter.Project.Module, as: ProjectModule
     alias Sourceror.Zipper
 
@@ -62,7 +64,25 @@ if Code.ensure_loaded?(Igniter) do
           end
         end)
 
-      Enum.reduce(routers, igniter, &remove_drive(&2, &1, moved))
+      routers
+      |> Enum.reduce(igniter, &remove_drive(&2, &1, moved))
+      |> report_moved(moved)
+    end
+
+    defp report_moved(igniter, []), do: igniter
+
+    # The robot's new section is written without brackets, which `mix format`
+    # keeps only with bb_liveview's formatter rules imported.
+    defp report_moved(igniter, moved) do
+      moved
+      |> Enum.reduce(igniter, fn robot, igniter ->
+        Igniter.add_notice(igniter, """
+        bb_liveview: Moved `drive:` from `bb_dashboard` into a `drive` panel in
+        #{inspect(robot)}'s `dashboard` section. A warning about `:drive` printed
+        above came from compiling before the move.
+        """)
+      end)
+      |> Formatter.import_dep(:bb_liveview)
     end
 
     # Each mount with `drive:` as `%{robot: module | nil, drive: code | nil}`,
@@ -239,8 +259,9 @@ if Code.ensure_loaded?(Igniter) do
     defp by_hand(robot, reason) do
       """
       bb_liveview could not move `drive:` into #{inspect(robot)}, as #{reason}.
-      Remove `drive:` from its `bb_dashboard` and add a `drive` panel with the
-      same options to the robot's `dashboard` section; see `BB.LiveView.Drive`.
+      Remove `drive:` from each `bb_dashboard` that mounts it and add a `drive`
+      panel with the same options to the robot's `dashboard` section; see
+      `BB.LiveView.Drive`.
       """
     end
   end
